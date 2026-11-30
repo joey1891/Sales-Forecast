@@ -12,6 +12,8 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@600;700;800&display=swap" rel="stylesheet" />
   <!-- Lucide Icons CDN -->
   <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- Supabase JS v2 CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script>
     tailwind.config = {
       darkMode: 'class',
@@ -122,6 +124,28 @@
               <span class="text-slate-400 block">총 수출 파이프라인</span>
               <span id="statTotalPipeline" class="text-base font-bold text-white">$0</span>
             </div>
+          </div>
+
+          <!-- Supabase 실시간 연동 상태 및 새로고침 버튼 -->
+          <div class="flex items-center gap-1.5">
+            <button
+              onclick="syncFromSupabase(true)"
+              id="dbStatusBtn"
+              title="클릭하여 Supabase DB 다시 불러오기"
+              class="flex items-center gap-2 bg-slate-900 hover:bg-slate-800 border border-slate-700 px-3 py-2.5 rounded-xl text-xs font-semibold transition cursor-pointer"
+            >
+              <span id="dbStatusDot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+              <span id="dbStatusText" class="text-slate-200">Supabase 연결중...</span>
+            </button>
+
+            <button
+              onclick="openSqlGuideModal()"
+              title="Supabase DB 연동 정보 및 SQL 보기"
+              class="flex items-center gap-1 bg-slate-900 hover:bg-slate-800 border border-slate-700 text-cyan-300 px-3 py-2.5 rounded-xl text-xs font-bold transition cursor-pointer"
+            >
+              <i data-lucide="database" class="w-4 h-4"></i>
+              <span class="hidden sm:inline">DB/SQL</span>
+            </button>
           </div>
 
           <button
@@ -410,19 +434,35 @@
             </select>
           </div>
           <div class="sm:col-span-2">
-            <label class="block text-xs font-semibold text-slate-300 mb-1">이메일 / 메신저 번호</label>
-            <input id="bfContactInfo" type="text" placeholder="이메일 주소 또는 국가번호 포함 연락처" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white outline-none focus:border-cyan-400" />
+            <label class="block text-xs font-semibold text-slate-300 mb-1">주 연락처 (메신저 ID / 대표번호)</label>
+            <input id="bfContactInfo" type="text" placeholder="예: @r_karimov_uz 또는 +49-69-1234-5678" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white outline-none focus:border-cyan-400" />
+          </div>
+        </div>
+
+        <!-- overseas_accounts 기존 ERP 호환 추가 필드 -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1 border-t border-slate-800/80">
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 mb-1">이메일 (email)</label>
+            <input id="bfEmail" type="email" placeholder="buyer@company.com" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white outline-none focus:border-cyan-400" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 mb-1">결제·인코텀즈 (paymentmethod)</label>
+            <input id="bfPaymentMethod" type="text" placeholder="예: T/T 30%, L/C, FOB 부산" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white outline-none focus:border-cyan-400" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 mb-1">국내 담당자 (salesrepname)</label>
+            <input id="bfSalesRep" type="text" placeholder="예: 홍길동 팀장" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white outline-none focus:border-cyan-400" />
           </div>
         </div>
 
         <div>
-          <label class="block text-xs font-semibold text-slate-300 mb-1">협상 조건 및 선호 교신 시간 메모</label>
+          <label class="block text-xs font-semibold text-slate-300 mb-1">협상 조건 및 선호 교신 시간 메모 (note)</label>
           <textarea id="bfNotes" rows="3" placeholder="예: FOB 부산 조건 협의 중. 한국시간 저녁 6시 30분(현지 출근 직후) 화상회의 선호." class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white outline-none focus:border-cyan-400"></textarea>
         </div>
 
         <div class="flex items-center justify-end gap-2 pt-2">
           <button type="button" onclick="closeBuyerModal()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm font-medium cursor-pointer">취소</button>
-          <button type="submit" id="bfSubmitBtn" class="px-5 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-sm font-bold cursor-pointer">바이어 저장</button>
+          <button type="submit" id="bfSubmitBtn" class="px-5 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-sm font-bold cursor-pointer">Supabase DB 저장</button>
         </div>
       </form>
     </div>
@@ -516,19 +556,126 @@
         <h4 class="text-base font-bold text-white">바이어 삭제 확인</h4>
       </div>
       <p class="text-sm text-slate-300 leading-relaxed">
-        <strong id="deleteTargetName" class="text-white"></strong> 바이어 정보를 목록에서 삭제하시겠습니까?
+        <strong id="deleteTargetName" class="text-white"></strong> 바이어 정보를 Supabase DB(`overseas_accounts`)에서 영구 삭제하시겠습니까?
       </p>
       <div class="flex justify-end gap-2 mt-5">
         <button onclick="closeDeleteModal()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold cursor-pointer">취소</button>
-        <button onclick="confirmDeleteBuyer()" class="px-4 py-2 rounded-xl bg-rose-500 hover:bg-rose-400 text-white text-xs font-bold cursor-pointer">삭제하기</button>
+        <button onclick="confirmDeleteBuyer()" id="btnConfirmDelete" class="px-4 py-2 rounded-xl bg-rose-500 hover:bg-rose-400 text-white text-xs font-bold cursor-pointer">DB에서 삭제</button>
       </div>
     </div>
   </div>
 
   <!-- ==========================================
-       자바스크립트 애플리케이션 로직
+       모달 4: Supabase DB 연결 진단 & SQL 스크립트 안내 모달
+       ========================================== -->
+  <div id="sqlGuideModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-2xl shadow-2xl overflow-hidden">
+      <div class="flex items-center justify-between px-5 py-4 border-b border-slate-800">
+        <h3 class="text-base font-bold text-white flex items-center gap-2">
+          <span>🗄️ Supabase DB 연동 상태 (`public.overseas_accounts`)</span>
+        </h3>
+        <button onclick="closeSqlGuideModal()" class="text-slate-400 hover:text-white cursor-pointer text-lg font-bold">✕</button>
+      </div>
+      <div class="p-5 space-y-4 max-h-[82vh] overflow-y-auto text-xs sm:text-sm">
+        <div class="bg-slate-950 border border-slate-800 rounded-xl p-3.5 space-y-1.5">
+          <div class="flex items-center justify-between">
+            <span class="text-slate-400">연결 엔드포인트:</span>
+            <span class="font-mono text-cyan-300 text-xs">https://mfnzqerkzsvdsaszuwil.supabase.co</span>
+          </div>
+          <div class="flex items-center justify-between">
+            <span class="text-slate-400">연동 대상 테이블:</span>
+            <span class="font-mono text-emerald-300 text-xs">public.overseas_accounts &amp; public.export_trade_cities</span>
+          </div>
+          <div class="flex items-center justify-between">
+            <span class="text-slate-400">현재 스키마 모드:</span>
+            <span id="modalSchemaModeText" class="font-bold text-amber-300">확인 중...</span>
+          </div>
+        </div>
+
+        <p class="text-xs text-slate-300 leading-relaxed">
+          기존 스키마의 <code class="text-cyan-300">public.overseas_accounts</code> 데이터를 보존하면서 권역·시계·파이프라인 컬럼과 RLS 권한을 활성화하려면 아래 SQL을 복사해 <strong>Supabase SQL Editor</strong>에서 1회 실행해 주세요. (실행 전에도 기본 호환 모드로 즉시 저장 가능합니다.)
+        </p>
+
+        <div class="relative">
+          <button
+            onclick="copySqlSnippet()"
+            class="absolute top-2.5 right-2.5 px-3 py-1.5 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-xs font-bold cursor-pointer"
+          >
+            SQL 전체 복사
+          </button>
+          <pre id="sqlSnippetBox" class="bg-slate-950 border border-slate-800 rounded-xl p-3.5 text-[11px] font-mono text-slate-300 overflow-x-auto max-h-60 leading-relaxed">ALTER TABLE public.overseas_accounts
+  ADD COLUMN IF NOT EXISTS zone_id text DEFAULT 'ZONE_1',
+  ADD COLUMN IF NOT EXISTS city_id text DEFAULT 'sgn',
+  ADD COLUMN IF NOT EXISTS country text,
+  ADD COLUMN IF NOT EXISTS city_name text,
+  ADD COLUMN IF NOT EXISTS timezone text DEFAULT 'Asia/Ho_Chi_Minh',
+  ADD COLUMN IF NOT EXISTS contact_title text,
+  ADD COLUMN IF NOT EXISTS target_product text,
+  ADD COLUMN IF NOT EXISTS deal_amount_usd numeric DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS preferred_channel text DEFAULT 'Email',
+  ADD COLUMN IF NOT EXISTS contact_info text,
+  ADD COLUMN IF NOT EXISTS updated_at timestamptz DEFAULT timezone('utc'::text, now());
+
+CREATE TABLE IF NOT EXISTS public.export_trade_cities (
+  id text PRIMARY KEY,
+  zone_id text NOT NULL,
+  country text NOT NULL,
+  flag text DEFAULT '🌐',
+  city text NOT NULL,
+  timezone text NOT NULL,
+  role text DEFAULT '',
+  created_at timestamptz DEFAULT timezone('utc'::text, now())
+);
+
+GRANT USAGE ON SCHEMA public TO anon, authenticated;
+GRANT ALL ON TABLE public.overseas_accounts TO anon, authenticated;
+GRANT ALL ON TABLE public.export_trade_cities TO anon, authenticated;
+ALTER TABLE public.overseas_accounts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.export_trade_cities ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Allow full access on overseas_accounts" ON public.overseas_accounts;
+CREATE POLICY "Allow full access on overseas_accounts"
+  ON public.overseas_accounts FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
+
+DROP POLICY IF EXISTS "Allow full access on export_trade_cities" ON public.export_trade_cities;
+CREATE POLICY "Allow full access on export_trade_cities"
+  ON public.export_trade_cities FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
+
+NOTIFY pgrst, 'reload schema';</pre>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-2">
+          <button
+            onclick="syncFromSupabase(true)"
+            class="px-4 py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 text-xs font-bold cursor-pointer"
+          >
+            🔄 지금 DB 다시 연결 및 새로고침
+          </button>
+          <button
+            onclick="closeSqlGuideModal()"
+            class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold cursor-pointer"
+          >
+            닫기
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==========================================
+       자바스크립트 애플리케이션 로직 (Supabase 연동)
        ========================================== -->
   <script>
+    // 0. Supabase 클라이언트 초기화
+    const SUPABASE_URL = 'https://mfnzqerkzsvdsaszuwil.supabase.co';
+    const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1mbnpxZXJrenN2ZHNhc3p1d2lsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODEwMTc0NjgsImV4cCI6MjA5NjU5MzQ2OH0.i9tSTw8r8plr7JTcTFg54MhznY_placeholder'.includes('placeholder')
+      ? 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1mbnpxZXJrenN2ZHNhc3p1d2lsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODEwMTc0NjgsImV4cCI6MjA5NjU5MzQ2OH0.i9tSTw8r8plr7JTcTFg54bzIGw8XipNSsddx14MhznY'
+      : '';
+
+    const sbClient = window.supabase
+      ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+      : null;
+
     // 1. Follow-the-Sun 4대 수출 권역 정의
     const ZONES = [
       {
@@ -581,7 +728,7 @@
       }
     ];
 
-    // 2. 전 세계 48개 핵심 경제국가 및 무역도시 데이터 (러시아 분할, 우즈베키스탄, 이란 모두 포함)
+    // 2. 전 세계 48개 핵심 경제국가 및 무역도시 데이터
     const INITIAL_CITIES = [
       // ZONE 1: 아시아 · 오세아니아 (+ 러시아 극동)
       { id: 'vvo', zoneId: 'ZONE_1', country: '러시아(극동)', flag: '🇷🇺', city: '블라디보스토크', timezone: 'Asia/Vladivostok', role: '극동 최대 무역항·해운·에너지·수산 거점' },
@@ -640,88 +787,6 @@
       { id: 'lax', zoneId: 'ZONE_4', country: '미국(서부)', flag: '🇺🇸', city: '로스앤젤레스/SF', timezone: 'America/Los_Angeles', role: '태평양 최대 수입항만·실리콘밸리 테크' }
     ];
 
-    // 3. 초기 샘플 바이어 데이터
-    const INITIAL_BUYERS = [
-      {
-        id: 'b1',
-        cityId: 'sgn',
-        company: 'Saigon Mega Retail Group',
-        contactName: 'Nguyen Minh Tuan',
-        title: '수입총괄 디렉터',
-        product: '프리미엄 K-뷰티 & 건강기능식품',
-        stage: '단가·조건협상',
-        dealAmount: 185000,
-        channel: 'WhatsApp',
-        contactInfo: '+84-90-123-4567',
-        notes: 'MOQ 3,000개 조건 FOB 부산 견적 발송 완료. 목요일 오후 샘플 피드백 예정.'
-      },
-      {
-        id: 'b_uz',
-        cityId: 'tas',
-        company: 'SilkRoad Industrial Supply LLC',
-        contactName: 'Rustam Karimov',
-        title: '구매본부장',
-        product: '친환경 건축자재 & 공조설비',
-        stage: '샘플/견적제출',
-        dealAmount: 310000,
-        channel: 'Telegram',
-        contactInfo: '@r_karimov_uz',
-        notes: '타슈켄트 신도시 개발 프로젝트 벤더. KST 오후 2시(현지 오전 10시) 텔레그램 소통 원활.'
-      },
-      {
-        id: 'b_ru',
-        cityId: 'mow',
-        company: 'Eurasia AutoParts Distribution',
-        contactName: 'Dmitry Volkov',
-        title: 'Import Director',
-        product: '자동차 애프터마켓 소모품',
-        stage: '단가·조건협상',
-        dealAmount: 480000,
-        channel: 'Telegram',
-        contactInfo: '+7-495-000-1234',
-        notes: '모스크바 물류창고 직납 문의. KST 오후 3시 30분(현지 출근 직후) 화상 콜 선호.'
-      },
-      {
-        id: 'b2',
-        cityId: 'dxb',
-        company: 'Al Noor Gulf Trading LLC',
-        contactName: 'Tariq Al-Mansoor',
-        title: 'Procurement VP',
-        product: '산업용 친환경 냉각 설비 부품',
-        stage: '샘플/견적제출',
-        dealAmount: 420000,
-        channel: 'Zoom/Teams',
-        contactInfo: 't.mansoor@alnoor-gulf.ae',
-        notes: '제벨알리 프리존(JAFZA) 재수출 물량 논의 중. KST 15:00(두바이 10:00) 화상미팅 선호.'
-      },
-      {
-        id: 'b3',
-        cityId: 'fra',
-        company: 'RheinTech Industrials GmbH',
-        contactName: 'Lukas Weber',
-        title: 'Head of Global Sourcing',
-        product: '정밀 자동화 센서 모듈',
-        stage: '계약진행/발주',
-        dealAmount: 650000,
-        channel: 'Email',
-        contactInfo: 'l.weber@rheintech.de',
-        notes: 'CE 인증 서류 검토 통과. 저녁 6시(현지 오전 10시) 최종 납기 스케줄 확정 콜 대기.'
-      },
-      {
-        id: 'b4',
-        cityId: 'nyc',
-        company: 'Hudson Bay Consumer Brands',
-        contactName: 'Rachel Vance',
-        title: 'Senior Buyer',
-        product: '친환경 패키징 용기',
-        stage: '발굴/콜드메일',
-        dealAmount: 290000,
-        channel: 'LinkedIn',
-        contactInfo: 'rvance@hudsonbrands.us',
-        notes: '북미 동부 리테일 체인 납품 벤더. 한국 밤 10시(뉴욕 오전 9시) 디스커버리 콜 제안 완료.'
-      }
-    ];
-
     const STAGES = [
       { label: '발굴/콜드메일', color: 'bg-slate-700 text-slate-200 border-slate-600' },
       { label: '샘플/견적제출', color: 'bg-blue-500/20 text-blue-300 border-blue-500/40' },
@@ -729,15 +794,18 @@
       { label: '계약진행/발주', color: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40' }
     ];
 
-    // 4. 애플리케이션 상태 관리 (localStorage 연동)
+    // 3. 애플리케이션 상태 관리 (Supabase 실시간 동기화 + 로컬 백업)
     const STORAGE_KEYS = {
-      CITIES: 'fts_export_cities_v2',
-      BUYERS: 'fts_export_buyers_v2'
+      CITIES: 'fts_export_cities_v3',
+      BUYERS: 'fts_export_buyers_v3'
     };
 
     let state = {
       cities: loadFromStorage(STORAGE_KEYS.CITIES, INITIAL_CITIES),
-      buyers: loadFromStorage(STORAGE_KEYS.BUYERS, INITIAL_BUYERS),
+      buyers: loadFromStorage(STORAGE_KEYS.BUYERS, []),
+      dbConnected: false,
+      hasExtendedColumns: true,
+      isSaving: false,
       isSimulating: false,
       simMinutesKST: 18 * 60,
       selectedZone: 'ALL',
@@ -769,6 +837,206 @@
       }
     }
 
+    // DB 상태 배지 UI 갱신
+    function setDbStatusUI(mode, text) {
+      const dot = document.getElementById('dbStatusDot');
+      const label = document.getElementById('dbStatusText');
+      const modalMode = document.getElementById('modalSchemaModeText');
+      if (!dot || !label) return;
+
+      dot.className = 'w-2 h-2 rounded-full ';
+      if (mode === 'connected') {
+        dot.className += 'bg-emerald-400';
+        label.textContent = text || 'Supabase 연결됨';
+        if (modalMode) modalMode.textContent = state.hasExtendedColumns
+          ? '정상 연결 (확장 스키마 모든 컬럼 활성화됨)'
+          : '호환 모드 연결됨 (SQL 실행 시 전용 컬럼 확장 가능)';
+      } else if (mode === 'warning') {
+        dot.className += 'bg-amber-400';
+        label.textContent = text || 'DB 호환모드';
+        if (modalMode) modalMode.textContent = text;
+      } else if (mode === 'error') {
+        dot.className += 'bg-rose-500';
+        label.textContent = text || 'DB 권한/설정 확인 필요';
+        if (modalMode) modalMode.textContent = text + ' (DB/SQL 버튼에서 RLS SQL을 실행하세요)';
+      } else {
+        dot.className += 'bg-amber-400 animate-pulse';
+        label.textContent = text || '동기화 중...';
+      }
+    }
+
+    // ==========================================
+    // Supabase `public.overseas_accounts` <-> 앱 바이어 매핑 유틸리티
+    // (확장 SQL 실행 전/후 모두 100% 호환되도록 설계)
+    // ==========================================
+    function inferCityIdFromAddress(addressStr) {
+      if (!addressStr) return 'sgn';
+      const raw = String(addressStr);
+      // [CITY:tas] 형태 태그 우선 파싱
+      const tagMatch = raw.match(/\[CITY:([a-zA-Z0-9_]+)\]/);
+      if (tagMatch && state.cities.some((c) => c.id === tagMatch[1])) {
+        return tagMatch[1];
+      }
+      // 국가명이나 도시명 포함 여부 검색
+      const matched = state.cities.find(
+        (c) => raw.includes(c.city) || raw.includes(c.country)
+      );
+      return matched ? matched.id : 'sgn';
+    }
+
+    function parseFallbackMeta(sourcedetailStr) {
+      // 확장 컬럼 미적용 상태에서 sourcedetail JSON 메타 복원 지원
+      if (!sourcedetailStr) return {};
+      try {
+        if (sourcedetailStr.startsWith('{')) {
+          return JSON.parse(sourcedetailStr);
+        }
+      } catch (e) {
+        return { product: sourcedetailStr };
+      }
+      return { product: sourcedetailStr };
+    }
+
+    function mapRowToBuyer(row) {
+      const meta = parseFallbackMeta(row.sourcedetail);
+      const cityId =
+        (row.city_id && state.cities.some((c) => c.id === row.city_id) && row.city_id) ||
+        meta.cityId ||
+        inferCityIdFromAddress(row.address);
+
+      const validStage = STAGES.some((s) => s.label === row.stage)
+        ? row.stage
+        : '발굴/콜드메일';
+
+      return {
+        id: row.id,
+        cityId,
+        company: row.name || '이름 없는 거래처',
+        contactName: row.contact || '',
+        title: row.contact_title || meta.title || '',
+        product: row.target_product || meta.product || '',
+        stage: validStage,
+        dealAmount:
+          row.deal_amount_usd !== undefined && row.deal_amount_usd !== null
+            ? Number(row.deal_amount_usd)
+            : Number(meta.dealAmount || row.receivable || 0),
+        channel: row.preferred_channel || row.source || 'Email',
+        contactInfo: row.contact_info || row.phone || row.email || '',
+        email: row.email || '',
+        paymentMethod: row.paymentmethod || '',
+        salesRep: row.salesrepname || '',
+        notes: row.note || ''
+      };
+    }
+
+    function buildSupabaseBuyerPayload(buyerInput, useExtended) {
+      const cityObj = state.cities.find((c) => c.id === buyerInput.cityId) || state.cities[0];
+      const basePayload = {
+        name: buyerInput.company,
+        type: '수출바이어',
+        contact: buyerInput.contactName || null,
+        phone: buyerInput.contactInfo || null,
+        email: buyerInput.email || (buyerInput.contactInfo.includes('@') ? buyerInput.contactInfo : null),
+        address: `[CITY:${cityObj.id}] ${cityObj.country} ${cityObj.city}`,
+        paymentmethod: buyerInput.paymentMethod || null,
+        salesrepname: buyerInput.salesRep || null,
+        stage: buyerInput.stage,
+        source: buyerInput.channel,
+        sourcedetail: JSON.stringify({
+          cityId: cityObj.id,
+          title: buyerInput.title || '',
+          product: buyerInput.product || '',
+          dealAmount: Number(buyerInput.dealAmount) || 0
+        }),
+        note: buyerInput.notes || null
+      };
+
+      if (!useExtended) return basePayload;
+
+      return {
+        ...basePayload,
+        zone_id: cityObj.zoneId,
+        city_id: cityObj.id,
+        country: cityObj.country,
+        city_name: cityObj.city,
+        timezone: cityObj.timezone,
+        contact_title: buyerInput.title || null,
+        target_product: buyerInput.product || null,
+        deal_amount_usd: Number(buyerInput.dealAmount) || 0,
+        preferred_channel: buyerInput.channel || 'Email',
+        contact_info: buyerInput.contactInfo || null
+      };
+    }
+
+    // Supabase에서 커스텀 도시 + 해외 바이어(`overseas_accounts`) 불러오기
+    async function syncFromSupabase(showFeedback = false) {
+      if (!sbClient) {
+        setDbStatusUI('error', 'SDK 로드 실패');
+        return;
+      }
+
+      setDbStatusUI('loading', 'Supabase 동기화 중...');
+
+      try {
+        // 1) 커스텀 무역도시 테이블 조회 (테이블이 있으면 병합)
+        const { data: customCities, error: cityErr } = await sbClient
+          .from('export_trade_cities')
+          .select('*')
+          .order('created_at', { ascending: true });
+
+        if (!cityErr && Array.isArray(customCities)) {
+          const baseIds = new Set(INITIAL_CITIES.map((c) => c.id));
+          const mappedCustom = customCities
+            .filter((row) => !baseIds.has(row.id))
+            .map((row) => ({
+              id: row.id,
+              zoneId: row.zone_id,
+              country: row.country,
+              flag: row.flag || '🌐',
+              city: row.city,
+              timezone: row.timezone,
+              role: row.role || '커스텀 무역 거점'
+            }));
+          state.cities = [...INITIAL_CITIES, ...mappedCustom];
+        }
+
+        // 2) public.overseas_accounts 바이어 전체 조회
+        const { data: rows, error } = await sbClient
+          .from('overseas_accounts')
+          .select('*')
+          .order('created_at', { ascending: false });
+
+        if (error) {
+          console.error('Supabase overseas_accounts 조회 오류:', error);
+          state.dbConnected = false;
+          setDbStatusUI('error', 'DB 권한/정책 확인 필요');
+          if (showFeedback) {
+            showToast(`DB 조회 실패: ${error.message}`);
+          }
+          renderDashboard();
+          return;
+        }
+
+        state.dbConnected = true;
+        if (rows && rows.length > 0) {
+          state.hasExtendedColumns = Object.prototype.hasOwnProperty.call(rows[0], 'city_id');
+        }
+
+        state.buyers = (rows || []).map(mapRowToBuyer);
+        saveToStorage();
+        setDbStatusUI('connected', `DB 연동됨 (${state.buyers.length}건)`);
+        if (showFeedback) {
+          showToast(`Supabase overseas_accounts에서 ${state.buyers.length}건의 바이어를 동기화했습니다.`);
+        }
+        renderDashboard();
+      } catch (err) {
+        console.error('Supabase 통신 예외:', err);
+        state.dbConnected = false;
+        setDbStatusUI('error', 'DB 네트워크 오류');
+        renderDashboard();
+      }
+    }
+
     // HTML 이스케이프 헬퍼 (XSS 방지)
     function escapeHtml(str) {
       return String(str || '')
@@ -791,10 +1059,10 @@
       toastTimer = setTimeout(() => {
         el.classList.add('hidden');
         el.classList.remove('flex');
-      }, 3000);
+      }, 3200);
     }
 
-    // 5. 기준 시각 및 타임존 상세 계산 함수
+    // 4. 기준 시각 및 타임존 상세 계산 함수
     function getActiveDate() {
       const now = new Date();
       if (!state.isSimulating) return now;
@@ -846,7 +1114,6 @@
           statusPriority = 3;
         }
 
-        // KST 기준 오픈 시각 계산 (30분 시차 대응 포함)
         const kstParts = new Intl.DateTimeFormat('en-GB', {
           timeZone: 'Asia/Seoul',
           hour: '2-digit',
@@ -929,7 +1196,6 @@
       };
     }
 
-    // 6. 데이터 가공 (도시 + 실시간 시간 + 바이어 수 결합)
     function getEnrichedCities(activeDate) {
       return state.cities.map((c) => {
         const time = getTimeDetails(activeDate, c.timezone);
@@ -942,13 +1208,12 @@
       });
     }
 
-    // 7. 전체 대시보드 렌더링
+    // 5. 전체 대시보드 렌더링
     function renderDashboard() {
       const activeDate = getActiveDate();
       const kstInfo = getTimeDetails(activeDate, 'Asia/Seoul');
       const enrichedCities = getEnrichedCities(activeDate);
 
-      // 헤더 마스터 시계 & 시뮬레이터 상태 반영
       document.getElementById('kstMasterDate').textContent = kstInfo.dateStr;
       document.getElementById('kstMasterTime').textContent = kstInfo.timeStr;
       const secEl = document.getElementById('kstMasterSec');
@@ -968,12 +1233,10 @@
         document.getElementById('simRangeSlider').value = kstInfo.hour * 60 + Math.floor(kstInfo.minute / 15) * 15;
       }
 
-      // 전략 배너 업데이트
       const banner = getStrategyBanner(kstInfo.decimalHour);
       document.getElementById('strategyBannerTitle').textContent = banner.title;
       document.getElementById('strategyBannerDesc').textContent = banner.desc;
 
-      // 글로벌 KPI 통계 업데이트
       const openCitiesNow = enrichedCities.filter((c) => c.time.status === 'OPEN').length;
       const callableBuyersNow = state.buyers.filter((b) => {
         const ct = enrichedCities.find((c) => c.id === b.cityId);
@@ -987,7 +1250,6 @@
       document.getElementById('statTotalBuyers').textContent = state.buyers.length;
       document.getElementById('statTotalPipeline').textContent = '$' + totalPipeline.toLocaleString();
 
-      // 1단계: 4대 권역 보드 렌더링
       document.getElementById('btnResetZoneTop').classList.toggle('hidden', state.selectedZone === 'ALL');
       const zoneBoardHtml = ZONES.map((z) => {
         const zCities = enrichedCities.filter((c) => c.zoneId === z.id);
@@ -1030,14 +1292,13 @@
             </div>
             <div class="mt-3.5 pt-2.5 border-t border-slate-800/80 flex items-center justify-between text-xs text-slate-300">
               <span>거점 도시 ${zCities.length}곳</span>
-              <span class="font-semibold text-cyan-300">관리 바이어 ${buyerCount}개사</span>
+              <span class="font-semibold text-cyan-300">DB 바이어 ${buyerCount}개사</span>
             </div>
           </div>
         `;
       }).join('');
       document.getElementById('zoneBoardContainer').innerHTML = zoneBoardHtml;
 
-      // 권역 빠른 탭 렌더링
       const tabs = [
         { id: 'ALL', label: '전체 권역' },
         { id: 'ZONE_1', label: 'Zone 1 · 아시아/극동러시아' },
@@ -1051,7 +1312,6 @@
         }">${t.label}</button>
       `).join('');
 
-      // 영업중 스위치 스타일 반영
       const openBtn = document.getElementById('btnOnlyOpenCities');
       openBtn.className = `flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold border transition cursor-pointer ${
         state.onlyOpenCities
@@ -1059,7 +1319,6 @@
           : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200'
       }`;
 
-      // 좌측 도시 필터링 & 정렬
       const qCity = state.citySearch.trim().toLowerCase();
       const filteredCities = enrichedCities
         .filter((c) => {
@@ -1159,7 +1418,6 @@
         }).join('');
       }
 
-      // 우측 바이어 패널 업데이트
       renderBuyerSection(enrichedCities);
     }
 
@@ -1169,7 +1427,7 @@
       const qBuyer = state.buyerSearch.trim().toLowerCase();
 
       return state.buyers
-        .map((b) => ({ ...b, cityObj: cityMap[b.cityId] }))
+        .map((b) => ({ ...b, cityObj: cityMap[b.cityId] || enrichedCities[0] }))
         .filter((b) => {
           if (!b.cityObj) return false;
           if (state.selectedCityId && b.cityId !== state.selectedCityId) return false;
@@ -1204,19 +1462,18 @@
       } else if (state.selectedZone !== 'ALL') {
         const z = ZONES.find((zn) => zn.id === state.selectedZone);
         titleEl.textContent = `${z ? z.name : ''} 바이어`;
-        subEl.textContent = '현재 현지 골든타임(영업중)인 도시의 바이어가 최상단에 자동 정렬됩니다.';
+        subEl.textContent = 'Supabase overseas_accounts 실시간 연동 · 영업중 골든타임 바이어 최상단 정렬';
         btnAllCities.classList.add('hidden');
         btnQuickAdd.innerHTML = `<span>+ 새 바이어</span>`;
       } else {
-        titleEl.textContent = '전 세계 타겟 바이어 리스트';
-        subEl.textContent = '현재 현지 골든타임(영업중)인 도시의 바이어가 최상단에 자동 정렬됩니다.';
+        titleEl.textContent = '전 세계 타겟 바이어 리스트 (DB)';
+        subEl.textContent = 'Supabase overseas_accounts 실시간 연동 · 영업중 골든타임 바이어 최상단 정렬';
         btnAllCities.classList.add('hidden');
         btnQuickAdd.innerHTML = `<span>+ 새 바이어</span>`;
       }
 
       const filteredBuyers = getFilteredBuyers(enrichedCities);
 
-      // 단계 필터 칩 렌더링
       const chipsHtml = [
         `<button onclick="setStageFilter('ALL')" class="text-[11px] px-2.5 py-1 rounded-lg font-semibold whitespace-nowrap cursor-pointer ${
           state.stageFilter === 'ALL' ? 'bg-slate-200 text-slate-900' : 'bg-slate-800/80 text-slate-400 hover:text-slate-200'
@@ -1229,15 +1486,14 @@
       ].join('');
       document.getElementById('stageFilterChips').innerHTML = chipsHtml;
 
-      // 바이어 리스트 렌더링
       const listContainer = document.getElementById('buyerListContainer');
       if (filteredBuyers.length === 0) {
         listContainer.innerHTML = `
           <div class="py-14 px-4 text-center border border-dashed border-slate-800 rounded-xl">
-            <p class="text-sm font-semibold text-slate-300">등록된 바이어가 없습니다.</p>
-            <p class="text-xs text-slate-500 mt-1 mb-4">좌측 무역도시 카드의 [+ 바이어 추가] 버튼을 눌러 거점별 바이어를 정리해 보세요.</p>
+            <p class="text-sm font-semibold text-slate-300">조건에 해당하는 등록 바이어가 없습니다.</p>
+            <p class="text-xs text-slate-500 mt-1 mb-4">바이어를 추가하면 Supabase public.overseas_accounts 테이블에 즉시 저장됩니다.</p>
             <button onclick="openAddBuyerModal('${activeCity ? activeCity.id : ''}')" class="inline-flex items-center gap-1.5 text-xs font-bold bg-cyan-500 hover:bg-cyan-400 text-slate-950 px-4 py-2 rounded-xl cursor-pointer">
-              + 첫 바이어 등록하기
+              + 새 바이어 DB 등록하기
             </button>
           </div>
         `;
@@ -1271,7 +1527,7 @@
               <div>
                 <h4 class="text-sm sm:text-base font-bold text-white">${escapeHtml(b.company)}</h4>
                 <p class="text-xs text-slate-300 mt-0.5">
-                  ${escapeHtml(b.contactName)}${b.title ? ` · ${escapeHtml(b.title)}` : ''}
+                  ${escapeHtml(b.contactName || '담당자 미지정')}${b.title ? ` · ${escapeHtml(b.title)}` : ''}${b.salesRep ? ` <span class="text-slate-500">| 담당: ${escapeHtml(b.salesRep)}</span>` : ''}
                 </p>
               </div>
               ${
@@ -1293,6 +1549,11 @@
               <span class="bg-slate-900 border border-slate-800 text-slate-300 px-2.5 py-1 rounded-lg">
                 💬 ${escapeHtml(b.channel)}: <strong class="text-white font-medium">${escapeHtml(b.contactInfo || '-')}</strong>
               </span>
+              ${
+                b.paymentMethod
+                  ? `<span class="bg-slate-900 border border-slate-800 text-amber-200 px-2.5 py-1 rounded-lg">💳 ${escapeHtml(b.paymentMethod)}</span>`
+                  : ''
+              }
             </div>
 
             ${
@@ -1310,7 +1571,7 @@
       }).join('');
     }
 
-    // 8. 인터랙션 및 필터 제어 함수들
+    // 6. 인터랙션 및 필터 제어 함수들
     function selectZone(zoneId) {
       state.selectedZone = zoneId;
       state.selectedCityId = null;
@@ -1349,7 +1610,7 @@
       renderDashboard();
     }
 
-    // 9. 모달 제어 및 바이어/도시 추가·수정·삭제
+    // 7. 모달 제어 및 Supabase CRUD 함수들
     function populateCitySelectOptions(selectedId) {
       const activeDate = getActiveDate();
       const enriched = getEnrichedCities(activeDate);
@@ -1366,8 +1627,8 @@
 
     function openAddBuyerModal(defaultCityId) {
       const targetCity = defaultCityId || state.selectedCityId || (state.cities[0] && state.cities[0].id);
-      document.getElementById('buyerModalHeading').textContent = '신규 무역도시 바이어 등록';
-      document.getElementById('bfSubmitBtn').textContent = '바이어 저장';
+      document.getElementById('buyerModalHeading').textContent = '신규 무역도시 바이어 등록 (Supabase DB)';
+      document.getElementById('bfSubmitBtn').textContent = 'Supabase DB 저장';
       document.getElementById('bfEditId').value = '';
       populateCitySelectOptions(targetCity);
 
@@ -1379,6 +1640,9 @@
       document.getElementById('bfDealAmount').value = '';
       document.getElementById('bfChannel').value = 'Email';
       document.getElementById('bfContactInfo').value = '';
+      document.getElementById('bfEmail').value = '';
+      document.getElementById('bfPaymentMethod').value = '';
+      document.getElementById('bfSalesRep').value = '';
       document.getElementById('bfNotes').value = '';
 
       const modal = document.getElementById('buyerModal');
@@ -1387,11 +1651,11 @@
     }
 
     function openEditBuyerModal(buyerId) {
-      const buyer = state.buyers.find((b) => b.id === buyerId);
+      const buyer = state.buyers.find((b) => String(b.id) === String(buyerId));
       if (!buyer) return;
 
-      document.getElementById('buyerModalHeading').textContent = '바이어 정보 수정';
-      document.getElementById('bfSubmitBtn').textContent = '수정 완료';
+      document.getElementById('buyerModalHeading').textContent = '바이어 정보 수정 (Supabase DB)';
+      document.getElementById('bfSubmitBtn').textContent = '수정사항 DB 반영';
       document.getElementById('bfEditId').value = buyer.id;
       populateCitySelectOptions(buyer.cityId);
 
@@ -1403,6 +1667,9 @@
       document.getElementById('bfDealAmount').value = buyer.dealAmount || '';
       document.getElementById('bfChannel').value = buyer.channel || 'Email';
       document.getElementById('bfContactInfo').value = buyer.contactInfo || '';
+      document.getElementById('bfEmail').value = buyer.email || '';
+      document.getElementById('bfPaymentMethod').value = buyer.paymentMethod || '';
+      document.getElementById('bfSalesRep').value = buyer.salesRep || '';
       document.getElementById('bfNotes').value = buyer.notes || '';
 
       const modal = document.getElementById('buyerModal');
@@ -1431,8 +1698,35 @@
       modal.classList.remove('flex');
     }
 
+    function openSqlGuideModal() {
+      const modal = document.getElementById('sqlGuideModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeSqlGuideModal() {
+      const modal = document.getElementById('sqlGuideModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function copySqlSnippet() {
+      const sqlText = document.getElementById('sqlSnippetBox').textContent;
+      const textarea = document.createElement('textarea');
+      textarea.value = sqlText;
+      document.body.appendChild(textarea);
+      textarea.select();
+      try {
+        document.execCommand('copy');
+        showToast('SQL 설정 스크립트가 클립보드에 복사되었습니다.');
+      } catch (e) {
+        showToast('복사에 실패했습니다.');
+      }
+      document.body.removeChild(textarea);
+    }
+
     function openDeleteModal(buyerId) {
-      const buyer = state.buyers.find((b) => b.id === buyerId);
+      const buyer = state.buyers.find((b) => String(b.id) === String(buyerId));
       if (!buyer) return;
       state.deleteTargetId = buyerId;
       document.getElementById('deleteTargetName').textContent = buyer.company;
@@ -1448,16 +1742,94 @@
       modal.classList.remove('flex');
     }
 
-    function confirmDeleteBuyer() {
+    // Supabase DB에서 바이어 영구 삭제
+    async function confirmDeleteBuyer() {
       if (!state.deleteTargetId) return;
-      state.buyers = state.buyers.filter((b) => b.id !== state.deleteTargetId);
-      saveToStorage();
-      closeDeleteModal();
-      renderDashboard();
-      showToast('바이어 정보가 삭제되었습니다.');
+      const targetId = state.deleteTargetId;
+      const btn = document.getElementById('btnConfirmDelete');
+      btn.disabled = true;
+      btn.textContent = '삭제 중...';
+
+      try {
+        if (sbClient && !String(targetId).startsWith('local_')) {
+          const { error } = await sbClient
+            .from('overseas_accounts')
+            .delete()
+            .eq('id', targetId);
+
+          if (error) {
+            showToast(`DB 삭제 오류: ${error.message}`);
+            btn.disabled = false;
+            btn.textContent = 'DB에서 삭제';
+            return;
+          }
+        }
+
+        state.buyers = state.buyers.filter((b) => String(b.id) !== String(targetId));
+        saveToStorage();
+        setDbStatusUI('connected', `DB 연동됨 (${state.buyers.length}건)`);
+        closeDeleteModal();
+        renderDashboard();
+        showToast('Supabase DB에서 바이어 정보가 삭제되었습니다.');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'DB에서 삭제';
+      }
     }
 
-    // 10. 클립보드 복사 및 엑셀 CSV 다운로드
+    // Supabase `overseas_accounts`에 바이어 등록/수정 (확장 컬럼 미존재 시 기본 컬럼으로 자동 폴백)
+    async function saveBuyerToSupabase(editId, buyerInput) {
+      if (!sbClient) throw new Error('Supabase 클라이언트가 초기화되지 않았습니다.');
+
+      let payload = buildSupabaseBuyerPayload(buyerInput, state.hasExtendedColumns);
+
+      if (editId && !String(editId).startsWith('local_')) {
+        let { data, error } = await sbClient
+          .from('overseas_accounts')
+          .update(payload)
+          .eq('id', editId)
+          .select()
+          .single();
+
+        // 만약 확장 컬럼을 아직 생성하지 않아 PGRST204(컬럼 없음) 발생 시 기본 컬럼으로 자동 재시도
+        if (error && (error.code === 'PGRST204' || String(error.message).includes('column'))) {
+          state.hasExtendedColumns = false;
+          payload = buildSupabaseBuyerPayload(buyerInput, false);
+          const retry = await sbClient
+            .from('overseas_accounts')
+            .update(payload)
+            .eq('id', editId)
+            .select()
+            .single();
+          data = retry.data;
+          error = retry.error;
+        }
+        if (error) throw error;
+        return mapRowToBuyer(data);
+      } else {
+        let { data, error } = await sbClient
+          .from('overseas_accounts')
+          .insert([payload])
+          .select()
+          .single();
+
+        if (error && (error.code === 'PGRST204' || String(error.message).includes('column'))) {
+          state.hasExtendedColumns = false;
+          payload = buildSupabaseBuyerPayload(buyerInput, false);
+          const retry = await sbClient
+            .from('overseas_accounts')
+            .insert([payload])
+            .select()
+            .single();
+          data = retry.data;
+          error = retry.error;
+        }
+        if (error) throw error;
+        return mapRowToBuyer(data);
+      }
+    }
+
+    // 8. 클립보드 복사 및 엑셀 CSV 다운로드
     function handleCopyBuyerReport() {
       const activeDate = getActiveDate();
       const kstInfo = getTimeDetails(activeDate, 'Asia/Seoul');
@@ -1490,7 +1862,7 @@
       const enriched = getEnrichedCities(activeDate);
       const list = getFilteredBuyers(enriched);
 
-      const headers = ['권역', '국가', '무역도시', '현재현지시각', '기업명', '담당자', '직책', '수출품목', '진행단계', '예상수출액(USD)', '선호채널', '연락처', '협상메모'];
+      const headers = ['권역', '국가', '무역도시', '현재현지시각', '기업명', '담당자', '직책', '수출품목', '진행단계', '예상수출액(USD)', '결제조건', '국내담당자', '선호채널', '연락처', '이메일', '협상메모'];
       const rows = list.map((b) => [
         b.cityObj.zoneId,
         b.cityObj.country,
@@ -1502,8 +1874,11 @@
         `"${String(b.product || '').replace(/"/g, '""')}"`,
         b.stage,
         b.dealAmount || 0,
+        `"${String(b.paymentMethod || '').replace(/"/g, '""')}"`,
+        `"${String(b.salesRep || '').replace(/"/g, '""')}"`,
         b.channel,
         `"${String(b.contactInfo || '').replace(/"/g, '""')}"`,
+        `"${String(b.email || '').replace(/"/g, '""')}"`,
         `"${String(b.notes || '').replace(/"/g, '""')}"`
       ]);
 
@@ -1512,25 +1887,23 @@
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.setAttribute('download', `global_export_buyers_${kstInfo.dateStr.replace(/[^0-9]/g, '')}.csv`);
+      link.setAttribute('download', `overseas_accounts_export_${kstInfo.dateStr.replace(/[^0-9]/g, '')}.csv`);
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
       showToast('CSV 파일 다운로드가 시작되었습니다.');
     }
 
-    // 11. 초기 이벤트 리스너 바인딩 및 실시간 시계 루프 시작
+    // 9. 초기 이벤트 리스너 바인딩 및 Supabase 초기 동기화
     window.addEventListener('DOMContentLoaded', () => {
       if (window.lucide) window.lucide.createIcons();
 
-      // 슬라이더 조작 시 실시간 시뮬레이션
       document.getElementById('simRangeSlider').addEventListener('input', (e) => {
         state.isSimulating = true;
         state.simMinutesKST = Number(e.target.value);
         renderDashboard();
       });
 
-      // 도시 및 바이어 검색 입력 이벤트
       document.getElementById('citySearchInput').addEventListener('input', (e) => {
         state.citySearch = e.target.value;
         renderDashboard();
@@ -1541,14 +1914,16 @@
         renderDashboard();
       });
 
-      // 바이어 저장 폼 제출
-      document.getElementById('buyerForm').addEventListener('submit', (e) => {
+      // 바이어 저장 폼 제출 (Supabase overseas_accounts 실시간 INSERT / UPDATE)
+      document.getElementById('buyerForm').addEventListener('submit', async (e) => {
         e.preventDefault();
+        if (state.isSaving) return;
+
         const editId = document.getElementById('bfEditId').value;
         const company = document.getElementById('bfCompany').value.trim();
         if (!company) return;
 
-        const payload = {
+        const buyerInput = {
           cityId: document.getElementById('bfCityId').value,
           company,
           product: document.getElementById('bfProduct').value.trim(),
@@ -1558,24 +1933,43 @@
           dealAmount: Number(document.getElementById('bfDealAmount').value) || 0,
           channel: document.getElementById('bfChannel').value,
           contactInfo: document.getElementById('bfContactInfo').value.trim(),
+          email: document.getElementById('bfEmail').value.trim(),
+          paymentMethod: document.getElementById('bfPaymentMethod').value.trim(),
+          salesRep: document.getElementById('bfSalesRep').value.trim(),
           notes: document.getElementById('bfNotes').value.trim()
         };
 
-        if (editId) {
-          state.buyers = state.buyers.map((b) => (b.id === editId ? { ...b, ...payload } : b));
-          showToast(`'${company}' 바이어 정보가 수정되었습니다.`);
-        } else {
-          state.buyers.unshift({ id: 'buyer_' + Date.now(), ...payload });
-          showToast(`'${company}' 바이어가 등록되었습니다.`);
-        }
+        const submitBtn = document.getElementById('bfSubmitBtn');
+        state.isSaving = true;
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'DB 저장 중...';
 
-        saveToStorage();
-        closeBuyerModal();
-        renderDashboard();
+        try {
+          const savedBuyer = await saveBuyerToSupabase(editId, buyerInput);
+          if (editId) {
+            state.buyers = state.buyers.map((b) => (String(b.id) === String(editId) ? savedBuyer : b));
+            showToast(`'${company}' 바이어 정보가 Supabase DB에 수정되었습니다.`);
+          } else {
+            state.buyers.unshift(savedBuyer);
+            showToast(`'${company}' 바이어가 Supabase overseas_accounts에 등록되었습니다.`);
+          }
+          state.dbConnected = true;
+          setDbStatusUI('connected', `DB 연동됨 (${state.buyers.length}건)`);
+          saveToStorage();
+          closeBuyerModal();
+          renderDashboard();
+        } catch (err) {
+          console.error('Supabase 저장 실패:', err);
+          showToast(`DB 저장 오류: ${err.message} (상단 DB/SQL 버튼에서 권한 SQL을 확인하세요)`);
+        } finally {
+          state.isSaving = false;
+          submitBtn.disabled = false;
+          submitBtn.textContent = editId ? '수정사항 DB 반영' : 'Supabase DB 저장';
+        }
       });
 
-      // 신규 무역도시 추가 폼 제출
-      document.getElementById('cityForm').addEventListener('submit', (e) => {
+      // 신규 무역도시 추가 폼 제출 (Supabase export_trade_cities 연동)
+      document.getElementById('cityForm').addEventListener('submit', async (e) => {
         e.preventDefault();
         const country = document.getElementById('cfCountry').value.trim();
         const city = document.getElementById('cfCity').value.trim();
@@ -1591,6 +1985,23 @@
           role: document.getElementById('cfRole').value.trim() || '신규 추가 무역 거점'
         };
 
+        if (sbClient) {
+          const { error } = await sbClient.from('export_trade_cities').insert([
+            {
+              id: newCity.id,
+              zone_id: newCity.zoneId,
+              country: newCity.country,
+              flag: newCity.flag,
+              city: newCity.city,
+              timezone: newCity.timezone,
+              role: newCity.role
+            }
+          ]);
+          if (error) {
+            console.warn('export_trade_cities 테이블 미생성 상태(로컬 병행 저장):', error.message);
+          }
+        }
+
         state.cities.push(newCity);
         state.selectedCityId = newCity.id;
         saveToStorage();
@@ -1599,10 +2010,11 @@
         showToast(`${country} ${city} 거점이 추가되었습니다.`);
       });
 
-      // 최초 렌더링
+      // 최초 렌더링 후 Supabase DB 즉시 동기화
       renderDashboard();
+      syncFromSupabase(false);
 
-      // 1초마다 마스터 초침 갱신 및 분(Minute) 변경 시 전체 시계 재계산 (깜빡임 방지)
+      // 1초 마스터 시계 루프
       setInterval(() => {
         if (state.isSimulating) return;
         const now = new Date();
