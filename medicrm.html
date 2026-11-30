@@ -811,6 +811,8 @@
             const [isVendorOverseasMenuOpen, setIsVendorOverseasMenuOpen] = useState(false);
             
             // 폴더 필터 상태들
+            const [domStageFilter, setDomStageFilter] = useState('전체'); // 국내 거래처 · 영업 단계 필터
+            const [domSectorFilter, setDomSectorFilter] = useState('전체'); // 국내 거래처 · 업종 필터
             const [gpFolder, setGpFolder] = useState('전체');
             const [hsFolder, setHsFolder] = useState('전체');
             const [rtFolder, setRtFolder] = useState('전체');
@@ -2546,6 +2548,9 @@
             const rtAccs = accounts.filter(a => ACCOUNT_CATEGORIES.RETAIL && ACCOUNT_CATEGORIES.RETAIL.includes(a.type) && a.stage !== '매입처' && !a.vendorType);
             const osAccs = accounts.filter(a => ACCOUNT_CATEGORIES.OVERSEAS.includes(a.type) && a.stage !== '매입처' && !a.vendorType);
 
+            // [추가] 국내 거래처: 영업 단계 + 업종 버튼 필터 적용 목록
+            const domFiltered = domAccs.filter(a => (domStageFilter === '전체' || accountStage(a) === domStageFilter) && (domSectorFilter === '전체' || accountSector(a) === domSectorFilter));
+
             const countVendorProduction = vendorAccs.filter(a => (a.vendorType || '생산처') === '생산처').length;
             const countVendorCro = vendorAccs.filter(a => a.vendorType === 'CRO').length;
             const countVendorClinical = vendorAccs.filter(a => a.vendorType === '임상기관').length;
@@ -4120,8 +4125,41 @@
                                     )}
                                 </div>
                             </div>
-                            <AccountSearchBar tab="accounts" label="국내 거래처" query={accountSearchQueries['accounts']} onChange={value => setAccountSearchQuery('accounts', value)} rows={domAccs.filter(a => matchesAccountSearch(a, accountSearchQueries['accounts']))} total={domAccs.length} />
-                            {renderAccountGroups(domAccs.filter(a => matchesAccountSearch(a, accountSearchQueries['accounts'])), { col1: '거래처명 / 유형', col2: '담당자 / 연락처', col3: '주소', col4: '결제 조건', col5: '미수금(채권)' }, 'dom', 'receivable')}
+                            {/* [추가] 영업 단계 · 업종 버튼 필터 (누르면 해당 조건만 표시) */}
+                            <div className="bg-white border border-slate-200 rounded-xl px-4 py-3 space-y-2.5 shadow-sm">
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <span className="text-xs font-bold text-slate-500 w-14 shrink-0">영업 단계</span>
+                                    {['전체', '리드', '잠재고객', '거래처'].map(stage => {
+                                        const cnt = stage === '전체' ? domAccs.length : domAccs.filter(a => accountStage(a) === stage).length;
+                                        const active = domStageFilter === stage;
+                                        return (
+                                            <button key={stage} onClick={() => setDomStageFilter(stage)} className={`px-3.5 py-1.5 rounded-lg text-sm transition-colors flex items-center gap-1.5 ${active ? 'bg-slate-800 text-white font-bold shadow-sm' : 'bg-white text-slate-600 border border-slate-200 font-medium hover:bg-slate-50'}`}>
+                                                {stage}<span className={`text-xs ${active ? 'text-slate-300' : 'text-slate-400'}`}>{cnt}</span>
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <span className="text-xs font-bold text-slate-500 w-14 shrink-0">업종</span>
+                                    {['전체', '병의원', '약국', '한의원', '미용실', '호텔', '개인', '기타'].map(sector => {
+                                        const cnt = sector === '전체' ? domAccs.length : domAccs.filter(a => accountSector(a) === sector).length;
+                                        const active = domSectorFilter === sector;
+                                        return (
+                                            <button key={sector} onClick={() => setDomSectorFilter(sector)} className={`px-3.5 py-1.5 rounded-lg text-sm transition-colors flex items-center gap-1.5 ${active ? 'bg-blue-600 text-white font-bold shadow-sm' : (cnt > 0 ? 'bg-blue-50 text-blue-700 border border-blue-200 font-semibold hover:bg-blue-100' : 'bg-white text-slate-400 border border-slate-200 font-medium hover:bg-slate-50')}`}>
+                                                {sector}<span className={`text-xs ${active ? 'text-blue-100' : 'text-slate-400'}`}>{cnt}</span>
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                                {(domStageFilter !== '전체' || domSectorFilter !== '전체') && (
+                                    <div className="flex flex-wrap items-center gap-3 pt-1 border-t border-slate-100 text-xs text-slate-500">
+                                        <span>선택 조건 · <b className="text-slate-800">{domFiltered.length}</b>곳 / 전체 {domAccs.length}곳</span>
+                                        <button onClick={() => { setDomStageFilter('전체'); setDomSectorFilter('전체'); }} className="text-blue-600 hover:underline font-medium">필터 초기화</button>
+                                    </div>
+                                )}
+                            </div>
+                            <AccountSearchBar tab="accounts" label="국내 거래처" query={accountSearchQueries['accounts']} onChange={value => setAccountSearchQuery('accounts', value)} rows={domFiltered.filter(a => matchesAccountSearch(a, accountSearchQueries['accounts']))} total={domFiltered.length} />
+                            {renderAccountGroups(domFiltered.filter(a => matchesAccountSearch(a, accountSearchQueries['accounts'])), { col1: '거래처명 / 유형', col2: '담당자 / 연락처', col3: '주소', col4: '결제 조건', col5: '미수금(채권)' }, 'dom', 'receivable')}
                         </div>
                     )}
 
@@ -6982,6 +7020,7 @@
 <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"4edd5f8ec12a48cfa682ab8261b80a79","spa":2}' crossorigin="anonymous"></script>
 </body>
 </html>
+
 
 
 
