@@ -3131,8 +3131,10 @@
                 const multiAcc = accIds.length > 1;
                 const accList = accIds.map(id => accounts.find(a => a.id === id)).filter(Boolean);
                 const firstAcc = accounts.find(a => a.id === txs[0].accountId) || accList[0] || null;
-                const dates = txs.map(t => t.date).filter(Boolean).sort();
-                const period = dates.length ? (dates[0] === dates[dates.length - 1] ? dates[0] : `${dates[0]} ~ ${dates[dates.length - 1]}`) : '';
+                // 거래기간은 선택 건의 실제 날짜가 아니라 '해당 월 1일 ~ 말일'로 표기
+                const monthKeys = Array.from(new Set(txs.map(t => (t.date || '').slice(0, 7)).filter(Boolean))).sort();
+                const monthEnd = (ym) => { const [y, m] = ym.split('-').map(Number); return `${ym}-${String(new Date(y, m, 0).getDate()).padStart(2, '0')}`; };
+                const period = monthKeys.length === 0 ? '' : (monthKeys.length === 1 ? `${monthKeys[0]}-01 ~ ${monthEnd(monthKeys[0])}` : `${monthKeys[0]}-01 ~ ${monthEnd(monthKeys[monthKeys.length - 1])}`);
                 const rowNos = {};
                 txs.forEach((t, i) => { rowNos[t.id] = i + 1; });
                 const memos = Array.from(new Set(txs.map(t => (getTxBreakdown(t).parsed || {}).memo).filter(Boolean)));
@@ -6980,6 +6982,11 @@
 <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"4edd5f8ec12a48cfa682ab8261b80a79","spa":2}' crossorigin="anonymous"></script>
 </body>
 </html>
+
+
+
+
+
 
 
 
