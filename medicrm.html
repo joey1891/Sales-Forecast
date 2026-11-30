@@ -1128,7 +1128,7 @@
             // [추가] 출력 화면을 열고 닫을 때 수정 모드 초기화
             useEffect(() => {
                 setPrintEditMode(false);
-            }, [printTransaction, printMonthly, printPO]);
+            }, [printTransaction, printMonthly, printPO, selectedStatement]);
 
             // [추가] 수정 모드 ON/OFF → 출력물 영역을 직접 편집 가능하게 전환
             useEffect(() => {
@@ -3037,6 +3037,88 @@
                 );
             }
 
+            // ===================== [추가] 일반 거래명세서 양식 렌더러 (단건 출력 / 선택분 일괄 출력 공용) =====================
+            const renderTxStatement = (tr, sheetKey, isFirst, sheetId) => {
+                const acc = accounts.find(a => a.id === tr.accountId);
+                const b = getTxBreakdown(tr);
+                const printData = b.parsed;
+                const lines = getTxItemLines(tr);
+                const showVatCols = b.vat > 0;
+                return (
+                    <div key={sheetKey} id={sheetId} data-print-editable="true" suppressContentEditableWarning className="print-sheet border-2 border-slate-800 p-8 bg-white text-slate-900 rounded-md mb-6" style={isFirst ? {} : { breakBefore: 'page', pageBreakBefore: 'always' }}>
+                        <h2 className="text-2xl font-bold text-center border-b-2 border-slate-800 pb-4 mb-6 tracking-[0.5em]">거래명세서</h2>
+                        <div className="flex justify-between items-start mb-8 text-sm">
+                            <div className="space-y-1">
+                                <p><span className="font-semibold w-24 inline-block">공급자:</span> 주식회사 힘 (HYM CORP.)</p>
+                                <p><span className="font-semibold w-24 inline-block">사업자번호:</span> 130-88-03645</p>
+                                <p><span className="font-semibold w-24 inline-block">대표자명:</span> 이혜윤</p>
+                                <p className="flex"><span className="font-semibold w-24 shrink-0">사업자 주소:</span> <span className="max-w-[200px]">경기도 용인시 수지구 용구대로2790번길 7, 302-제이77호</span></p>
+                                <p><span className="font-semibold w-24 inline-block">Tel:</span> 010-8630-1816</p>
+                            </div>
+                            <div className="space-y-1 text-right">
+                                <p><span className="font-bold text-lg">{acc?.name}</span> 귀하</p>
+                                <p>사업자등록번호: {acc?.business_registration_number || "미등록"}</p>
+                                <p>대표자: {acc?.representative_name || "미등록"}</p>
+                                <p>담당자: {acc?.contact}</p>
+                                <p>Tel: {acc?.phone}</p>
+                                <p className="max-w-sm break-words">거래상대방 등록 계좌: {bankLabel(acc)}</p>
+                            </div>
+                        </div>
+                        <div className="mb-4 flex justify-between items-end border-b border-slate-300 pb-2">
+                            <div><p><span className="font-semibold">거래일자:</span> {tr.date}</p><p className="text-xs text-slate-500 mt-1">결제조건: {tr.paymentMethod}</p></div>
+                            <p className="text-xl font-bold">총 청구 금액: {formatCurrency(tr.amount)}</p>
+                        </div>
+                        <table className="w-full text-sm border-collapse border border-slate-400 mb-4">
+                            <thead className="bg-slate-100">
+                                <tr>
+                                    <th className="border border-slate-400 py-2 px-3 w-12 text-center">No.</th>
+                                    <th className="border border-slate-400 py-2 px-3">품목명 (거래내용)</th>
+                                    <th className="border border-slate-400 py-2 px-3 w-16 text-center">수량</th>
+                                    <th className="border border-slate-400 py-2 px-3 w-28 text-right">단가(공급가)</th>
+                                    <th className="border border-slate-400 py-2 px-3 w-32 text-right">공급가액</th>
+                                    {showVatCols && <th className="border border-slate-400 py-2 px-3 w-28 text-right">세액</th>}
+                                    {showVatCols && <th className="border border-slate-400 py-2 px-3 w-32 text-right">합계액</th>}
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {lines.map((item, idx) => (
+                                    <tr key={idx}>
+                                        <td className="border border-slate-400 py-3 px-3 text-center">{idx + 1}</td>
+                                        <td className="border border-slate-400 py-3 px-3">{item.name}</td>
+                                        <td className="border border-slate-400 py-3 px-3 text-center">{item.qty}</td>
+                                        <td className="border border-slate-400 py-3 px-3 text-right">{formatCurrency(Math.round(item.unitPrice))}</td>
+                                        <td className="border border-slate-400 py-3 px-3 text-right">{formatCurrency(item.supply)}</td>
+                                        {showVatCols && <td className="border border-slate-400 py-3 px-3 text-right">{formatCurrency(item.vat)}</td>}
+                                        {showVatCols && <td className="border border-slate-400 py-3 px-3 text-right">{formatCurrency(item.gross)}</td>}
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+
+                        <div className="flex justify-end mt-4">
+                            <table className="w-64 text-sm border-collapse border border-slate-400">
+                                <tbody>
+                                    {showVatCols && (
+                                        <>
+                                            <tr><th className="border border-slate-400 py-2 px-3 bg-slate-100 text-left">공급가액</th><td className="border border-slate-400 py-2 px-3 text-right">{formatCurrency(b.supply)}</td></tr>
+                                            <tr><th className="border border-slate-400 py-2 px-3 bg-slate-100 text-left">세액 (부가세)</th><td className="border border-slate-400 py-2 px-3 text-right">{formatCurrency(b.vat)}</td></tr>
+                                        </>
+                                    )}
+                                    <tr><th className="border border-slate-400 py-2 px-3 bg-slate-200 text-left font-bold">총 합계</th><td className="border border-slate-400 py-2 px-3 text-right font-bold text-lg">{formatCurrency(tr.amount)}</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+
+                        {printData.memo && (
+                            <div className="mt-6 p-4 border border-slate-400 text-sm">
+                                <span className="font-bold block mb-1">비고</span>
+                                <span className="whitespace-pre-wrap">{printData.memo}</span>
+                            </div>
+                        )}
+                    </div>
+                );
+            };
+
             return (
                 <div className="app-shell flex h-screen bg-slate-50 font-sans text-slate-800">
                 
@@ -4311,7 +4393,7 @@
                                 </div>
                                 <div className="flex flex-wrap gap-2">
                                     <button onClick={() => setSelectedStatement({ ids: selectedRows.map(t => t.id) })} className="flex items-center gap-1.5 text-xs bg-blue-600 text-white px-3 py-1.5 rounded-md hover:bg-blue-700 font-medium">
-                                        <Icon name="FileText" size={14} /> 선택한 명세서만 통합 보기
+                                        <Icon name="FileText" size={14} /> 선택한 명세서 보기
                                     </button>
                                     <button onClick={clearTxSelection} className="text-xs border border-slate-300 bg-white text-slate-600 px-3 py-1.5 rounded-md hover:bg-slate-50">선택 해제</button>
                                 </div>
@@ -5979,88 +6061,7 @@
                                 금액·수량을 고쳐도 합계는 자동으로 다시 계산되지 않습니다. 금액을 바로잡아 저장하려면 <b>[명세서 수정(저장)]</b>을 이용하세요.
                             </div>
                         )}
-                        <FrozenSheet key={`single-${printTransaction.id}-${printEditVersion}`}>
-                        <div id="print-area" data-print-editable="true" suppressContentEditableWarning className="print-sheet border-2 border-slate-800 p-8 bg-white text-slate-900 rounded-md">
-                        <h2 className="text-2xl font-bold text-center border-b-2 border-slate-800 pb-4 mb-6 tracking-[0.5em]">거래명세서</h2>
-                        <div className="flex justify-between items-start mb-8 text-sm">
-                            <div className="space-y-1">
-                                <p><span className="font-semibold w-24 inline-block">공급자:</span> 주식회사 힘 (HYM CORP.)</p>
-                                <p><span className="font-semibold w-24 inline-block">사업자번호:</span> 130-88-03645</p>
-                                <p><span className="font-semibold w-24 inline-block">대표자명:</span> 이혜윤</p>
-                                <p className="flex"><span className="font-semibold w-24 shrink-0">사업자 주소:</span> <span className="max-w-[200px]">경기도 용인시 수지구 용구대로2790번길 7, 302-제이77호</span></p>
-                                <p><span className="font-semibold w-24 inline-block">Tel:</span> 010-8630-1816</p>
-                            </div>
-                            <div className="space-y-1 text-right">
-                                {(() => {
-                                    const acc = accounts.find(a => a.id === printTransaction.accountId);
-                                    return (<><p><span className="font-bold text-lg">{acc?.name}</span> 귀하</p><p>사업자등록번호: {acc?.business_registration_number || "미등록"}</p><p>대표자: {acc?.representative_name || "미등록"}</p><p>담당자: {acc?.contact}</p><p>Tel: {acc?.phone}</p><p className="max-w-sm break-words">거래상대방 등록 계좌: {bankLabel(acc)}</p></>);
-                                })()}
-                            </div>
-                        </div>
-                        <div className="mb-4 flex justify-between items-end border-b border-slate-300 pb-2">
-                            <div><p><span className="font-semibold">거래일자:</span> {printTransaction.date}</p><p className="text-xs text-slate-500 mt-1">결제조건: {printTransaction.paymentMethod}</p></div>
-                            <p className="text-xl font-bold">총 청구 금액: {formatCurrency(printTransaction.amount)}</p>
-                        </div>
-                        {(() => {
-                            const b = getTxBreakdown(printTransaction);
-                            const printData = b.parsed;
-                            const lines = getTxItemLines(printTransaction);
-                            const showVatCols = b.vat > 0;
-
-                            return (
-                                <>
-                                <table className="w-full text-sm border-collapse border border-slate-400 mb-4">
-                                    <thead className="bg-slate-100">
-                                        <tr>
-                                            <th className="border border-slate-400 py-2 px-3 w-12 text-center">No.</th>
-                                            <th className="border border-slate-400 py-2 px-3">품목명 (거래내용)</th>
-                                            <th className="border border-slate-400 py-2 px-3 w-16 text-center">수량</th>
-                                            <th className="border border-slate-400 py-2 px-3 w-28 text-right">단가(공급가)</th>
-                                            <th className="border border-slate-400 py-2 px-3 w-32 text-right">공급가액</th>
-                                            {showVatCols && <th className="border border-slate-400 py-2 px-3 w-28 text-right">세액</th>}
-                                            {showVatCols && <th className="border border-slate-400 py-2 px-3 w-32 text-right">합계액</th>}
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {lines.map((item, idx) => (
-                                            <tr key={idx}>
-                                                <td className="border border-slate-400 py-3 px-3 text-center">{idx + 1}</td>
-                                                <td className="border border-slate-400 py-3 px-3">{item.name}</td>
-                                                <td className="border border-slate-400 py-3 px-3 text-center">{item.qty}</td>
-                                                <td className="border border-slate-400 py-3 px-3 text-right">{formatCurrency(Math.round(item.unitPrice))}</td>
-                                                <td className="border border-slate-400 py-3 px-3 text-right">{formatCurrency(item.supply)}</td>
-                                                {showVatCols && <td className="border border-slate-400 py-3 px-3 text-right">{formatCurrency(item.vat)}</td>}
-                                                {showVatCols && <td className="border border-slate-400 py-3 px-3 text-right">{formatCurrency(item.gross)}</td>}
-                                            </tr>
-                                        ))}
-                                    </tbody>
-                                </table>
-                                
-                                <div className="flex justify-end mt-4">
-                                    <table className="w-64 text-sm border-collapse border border-slate-400">
-                                        <tbody>
-                                            {showVatCols && (
-                                                <>
-                                                    <tr><th className="border border-slate-400 py-2 px-3 bg-slate-100 text-left">공급가액</th><td className="border border-slate-400 py-2 px-3 text-right">{formatCurrency(b.supply)}</td></tr>
-                                                    <tr><th className="border border-slate-400 py-2 px-3 bg-slate-100 text-left">세액 (부가세)</th><td className="border border-slate-400 py-2 px-3 text-right">{formatCurrency(b.vat)}</td></tr>
-                                                </>
-                                            )}
-                                            <tr><th className="border border-slate-400 py-2 px-3 bg-slate-200 text-left font-bold">총 합계</th><td className="border border-slate-400 py-2 px-3 text-right font-bold text-lg">{formatCurrency(printTransaction.amount)}</td></tr>
-                                        </tbody>
-                                    </table>
-                                </div>
-                                
-                                {printData.memo && (
-                                    <div className="mt-6 p-4 border border-slate-400 text-sm">
-                                        <span className="font-bold block mb-1">비고</span>
-                                        <span className="whitespace-pre-wrap">{printData.memo}</span>
-                                    </div>
-                                )}
-                                </>
-                            );
-                        })()}
-                        </div>
-                        </FrozenSheet>
+                        <FrozenSheet key={`single-${printTransaction.id}-${printEditVersion}`}>{renderTxStatement(printTransaction, printTransaction.id, true, 'print-area')}</FrozenSheet>
                         <div className="flex justify-end gap-2 pt-4 print:hidden">
                             <button onClick={() => setPrintTransaction(null)} className="px-4 py-2 border border-slate-300 rounded-md text-slate-700 hover:bg-slate-50 transition-colors">닫기</button>
                             <button onClick={handlePrint} className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 font-medium transition-colors"><Icon name="Printer" size={16} /> 인쇄하기</button>
@@ -6506,91 +6507,31 @@
                     );
                 })()}
 
-                {/* ===================== [추가] 선택한 명세서만 통합 보기 ===================== */}
+                {/* ===================== [추가] 선택한 명세서 출력 (일반 거래명세서 양식 그대로, 1건당 1장) ===================== */}
                 {selectedStatement && (() => {
                     const selTxs = selectedStatement.ids
                         .map(id => transactions.find(t => t.id === id))
                         .filter(Boolean)
                         .sort((a, b) => (a.date || '').localeCompare(b.date || '') || String(a.accountId).localeCompare(String(b.accountId)));
-                    const selSum = selTxs.reduce((acc, t) => {
-                        const b = getTxBreakdown(t);
-                        acc.supply += b.supply; acc.vat += b.vat; acc.total += b.total;
-                        return acc;
-                    }, { supply: 0, vat: 0, total: 0 });
-                    const selDates = selTxs.map(t => t.date).filter(Boolean).sort();
-                    const selPeriod = selDates.length ? (selDates[0] === selDates[selDates.length - 1] ? selDates[0] : `${selDates[0]} ~ ${selDates[selDates.length - 1]}`) : '-';
-                    const accountNames = Array.from(new Set(selTxs.map(t => (accounts.find(a => a.id === t.accountId) || {}).name).filter(Boolean)));
                     return (
                     <div className="print-root fixed inset-0 bg-slate-100 z-[60] overflow-y-auto p-8 print:p-0 print:bg-white">
                     <div className="max-w-6xl mx-auto print:max-w-none">
                         <div className="sticky top-0 z-10 bg-white border border-slate-200 rounded-lg shadow-sm p-3 mb-6 flex flex-wrap items-center justify-between gap-3 print:hidden">
                             <div className="flex flex-wrap items-center gap-3 text-sm">
-                                <span className="font-bold text-slate-800 flex items-center gap-1.5"><Icon name="FileText" size={16} /> 선택 명세서 통합 보기</span>
-                                <span className="text-slate-500">선택 {selTxs.length}건 · {selPeriod}</span>
+                                <span className="font-bold text-slate-800 flex items-center gap-1.5"><Icon name="FileText" size={16} /> 거래명세서 미리보기</span>
+                                <span className="text-slate-500">{selTxs.length}장 · 거래처별 일반 명세서 양식</span>
                             </div>
                             <div className="flex gap-2">
                                 <button onClick={handlePrint} className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 font-medium text-sm"><Icon name="Printer" size={16} /> 인쇄 / PDF 저장</button>
                                 <button onClick={() => setSelectedStatement(null)} className="px-4 py-2 border border-slate-300 rounded-md text-slate-700 hover:bg-slate-50 text-sm">닫기</button>
                             </div>
                         </div>
-                        <div className="print-sheet bg-white border-2 border-slate-800 rounded-md p-8 text-slate-900">
-                            <h2 className="text-2xl font-bold text-center border-b-2 border-slate-800 pb-4 mb-2 tracking-[0.3em]">선택 명세서 통합 내역</h2>
-                            <p className="text-center text-sm text-slate-600 mb-5">거래일자: {selPeriod} · 체크박스로 선택한 명세서 {selTxs.length}건만 합산한 내역입니다.</p>
-                            <div className="flex justify-between items-start text-xs text-slate-600 mb-4 gap-4">
-                                <div className="space-y-0.5">
-                                    <p><span className="font-semibold text-slate-700">공급자</span> · 주식회사 힘 (HYM CORP.)</p>
-                                    <p>사업자번호 130-88-03645 · 대표 이혜윤</p>
-                                </div>
-                                <div className="text-right space-y-0.5">
-                                    <p><span className="font-semibold text-slate-700">대상 거래처</span> · {accountNames.length > 1 ? `${accountNames[0]} 외 ${accountNames.length - 1}곳` : (accountNames[0] || '-')}</p>
-                                    <p>합계금액 <b className="text-slate-900">{formatCurrency(selSum.total)}</b> (부가세 포함)</p>
-                                </div>
-                            </div>
-                            <table className="w-full text-sm border-collapse border border-slate-400">
-                                <thead>
-                                    <tr className="bg-slate-100 text-slate-700 text-xs">
-                                        <th className="border border-slate-400 px-2 py-2 w-10">No</th>
-                                        <th className="border border-slate-400 px-2 py-2 w-24">거래일자</th>
-                                        <th className="border border-slate-400 px-2 py-2">거래처</th>
-                                        <th className="border border-slate-400 px-2 py-2">거래내용</th>
-                                        <th className="border border-slate-400 px-2 py-2 w-24 text-right">공급가액</th>
-                                        <th className="border border-slate-400 px-2 py-2 w-20 text-right">부가세</th>
-                                        <th className="border border-slate-400 px-2 py-2 w-24 text-right">합계</th>
-                                        <th className="border border-slate-400 px-2 py-2 w-20 text-center">상태</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {selTxs.length === 0 && (<tr><td colSpan="8" className="border border-slate-400 px-3 py-10 text-center text-slate-500">선택한 명세서가 없습니다.</td></tr>)}
-                                    {selTxs.map((t, i) => {
-                                        const acc = accounts.find(a => a.id === t.accountId);
-                                        const b = getTxBreakdown(t);
-                                        const isPurch = t.txType === 'purchase';
-                                        return (
-                                            <tr key={t.id} className="align-top">
-                                                <td className="border border-slate-400 px-2 py-1.5 text-center text-slate-500">{i + 1}</td>
-                                                <td className="border border-slate-400 px-2 py-1.5 whitespace-nowrap">{t.date}</td>
-                                                <td className="border border-slate-400 px-2 py-1.5">{acc?.name || '알 수 없음'}<span className="block text-[10px] text-slate-500">{acc?.type || ''}</span></td>
-                                                <td className="border border-slate-400 px-2 py-1.5">{isPurch ? <span className="mr-1 text-[10px] text-amber-600">(매입)</span> : null}{parseTxTitle(t.title, t.amount).summary}</td>
-                                                <td className="border border-slate-400 px-2 py-1.5 text-right">{formatCurrency(b.supply)}</td>
-                                                <td className="border border-slate-400 px-2 py-1.5 text-right">{formatCurrency(b.vat)}</td>
-                                                <td className="border border-slate-400 px-2 py-1.5 text-right font-semibold">{formatCurrency(b.total)}</td>
-                                                <td className="border border-slate-400 px-2 py-1.5 text-center text-[11px]">{t.status}</td>
-                                            </tr>
-                                        );
-                                    })}
-                                </tbody>
-                                <tfoot>
-                                    <tr className="bg-slate-100 font-bold">
-                                        <td className="border border-slate-400 px-2 py-2 text-center" colSpan="4">합계 ({selTxs.length}건)</td>
-                                        <td className="border border-slate-400 px-2 py-2 text-right">{formatCurrency(selSum.supply)}</td>
-                                        <td className="border border-slate-400 px-2 py-2 text-right">{formatCurrency(selSum.vat)}</td>
-                                        <td className="border border-slate-400 px-2 py-2 text-right">{formatCurrency(selSum.total)}</td>
-                                        <td className="border border-slate-400 px-2 py-2"></td>
-                                    </tr>
-                                </tfoot>
-                            </table>
-                            <p className="mt-4 text-[11px] text-slate-500">※ 체크한 명세서만 합산한 참고용 문서이며 서버에 저장되지 않습니다. 개별 명세서를 수정하면 이 화면에도 그대로 반영됩니다.</p>
-                        </div>
+                        {selTxs.length === 0 && (
+                            <div className="bg-white border border-slate-200 rounded-lg p-12 text-center text-slate-500">출력할 명세서가 없습니다.</div>
+                        )}
+                        {selTxs.map((tr, idx) => (
+                            <React.Fragment key={tr.id}>{renderTxStatement(tr, `sel-${tr.id}`, idx === 0, undefined)}</React.Fragment>
+                        ))}
                     </div>
                     </div>
                     );
