@@ -941,6 +941,9 @@
             const [monthlyTxType, setMonthlyTxType] = useState('sales');
             const [expandedMonthlyAccounts, setExpandedMonthlyAccounts] = useState([]);
             const [printMonthly, setPrintMonthly] = useState(null); // { accountId, month, txType }
+            // [추가] 월별 거래처 통합에서 체크박스로 선택한 개별 명세서
+            const [selectedTxIds, setSelectedTxIds] = useState([]);
+            const [selectedStatement, setSelectedStatement] = useState(null); // { ids: [...] } 선택한 명세서만 통합 보기
             const [monthlyPrintDetail, setMonthlyPrintDetail] = useState(true);
             // [추가] 인쇄 전 수정 모드
             const [printEditMode, setPrintEditMode] = useState(false);
@@ -2458,6 +2461,13 @@
                 setTxMonthFilter(month || '');
                 setTxViewMode('list');
             };
+
+            // ===================== [추가] 명세서 체크박스 선택 (월별 통합 → 선택분만 통합 보기) =====================
+            const toggleTxSelect = (id) => setSelectedTxIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
+            const toggleTxSelectMany = (ids, on) => setSelectedTxIds(prev => on ? Array.from(new Set([...prev, ...ids])) : prev.filter(id => !ids.includes(id)));
+            const clearTxSelection = () => setSelectedTxIds([]);
+            // 조회월이 바뀌면 이전 달 선택은 자동 해제 (다른 달 금액이 섞이지 않도록)
+            useEffect(() => { setSelectedTxIds([]); }, [txMonthFilter, monthlyMonth]);
 
            // [수정된 부분] 대시보드 총 미수금/미지급금을 거래명세서 실시간 합산 기준으로 변경
             const totalReceivables = transactions
@@ -4196,6 +4206,17 @@
                         const monthlySum = monthlyList.reduce((acc, g) => ({ count: acc.count + g.count, supply: acc.supply + g.supply, vat: acc.vat + g.vat, total: acc.total + g.total, unpaid: acc.unpaid + g.unpaid }), { count: 0, supply: 0, vat: 0, total: 0, unpaid: 0 });
                         const toggleMonthlyAccount = (id) => setExpandedMonthlyAccounts(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
 
+                        // ---------- 체크박스로 선택한 명세서 ----------
+                        const selectedRows = transactions.filter(t => selectedTxIds.includes(t.id));
+                        const selectedSum = selectedRows.reduce((acc, tr) => {
+                            const b = getTxBreakdown(tr);
+                            acc.supply += b.supply; acc.vat += b.vat; acc.total += b.total;
+                            if (!(tr.status === '수금완료' || tr.status === '지급완료')) acc.unpaid += b.total;
+                            return acc;
+                        }, { supply: 0, vat: 0, total: 0, unpaid: 0 });
+                        const selectedDates = selectedRows.map(t => t.date).filter(Boolean).sort();
+                        const selectedPeriod = selectedDates.length ? (selectedDates[0] === selectedDates[selectedDates.length - 1] ? selectedDates[0] : `${selectedDates[0]} ~ ${selectedDates[selectedDates.length - 1]}`) : '';
+
                         return (
                         <div className="bg-white rounded-xl shadow-sm border border-slate-200 animate-fade-in">
                         {/* 상단: 보기 전환 + 작성 버튼 */}
@@ -4278,6 +4299,25 @@
                             </div>
                         </div>
 
+                        {/* [추가] 체크박스 선택 요약 바 — 선택한 명세서만 통합 보기 */}
+                        {selectedRows.length > 0 && (
+                            <div className="px-6 py-3 bg-blue-50 border-b border-blue-200 flex flex-wrap items-center justify-between gap-3 text-sm print:hidden">
+                                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-slate-700">
+                                    <span className="font-bold text-blue-800">선택 {selectedRows.length}건</span>
+                                    {selectedPeriod && <span className="text-xs text-slate-500">{selectedPeriod}</span>}
+                                    <span>공급가액 <b className="text-slate-900">{formatCurrency(selectedSum.supply)}</b></span>
+                                    <span>부가세 <b className="text-slate-900">{formatCurrency(selectedSum.vat)}</b></span>
+                                    <span>합계 <b className="text-blue-700">{formatCurrency(selectedSum.total)}</b></span>
+                                </div>
+                                <div className="flex flex-wrap gap-2">
+                                    <button onClick={() => setSelectedStatement({ ids: selectedRows.map(t => t.id) })} className="flex items-center gap-1.5 text-xs bg-blue-600 text-white px-3 py-1.5 rounded-md hover:bg-blue-700 font-medium">
+                                        <Icon name="FileText" size={14} /> 선택한 명세서만 통합 보기
+                                    </button>
+                                    <button onClick={clearTxSelection} className="text-xs border border-slate-300 bg-white text-slate-600 px-3 py-1.5 rounded-md hover:bg-slate-50">선택 해제</button>
+                                </div>
+                            </div>
+                        )}
+
                         {txViewMode === 'list' ? (
                         <>
                         {/* 조회 결과 요약 */}
@@ -4306,17 +4346,19 @@
                         <div className="overflow-x-auto">
                             <table className="w-full text-sm text-left">
                             <thead className="text-xs text-slate-500 uppercase bg-white border-b border-slate-200">
-                                <tr><th className="px-6 py-4">거래일자 / 구분</th><th className="px-6 py-4">거래처명</th><th className="px-6 py-4">거래내용(요약)</th><th className="px-6 py-4 text-right">공급가액 / 부가세</th><th className="px-6 py-4 text-right">총 금액 / 결제방법</th><th className="px-6 py-4 text-center">상태 / 발급</th></tr>
+                                <tr><th className="px-3 py-4 text-center w-10"><input type="checkbox" title="현재 목록 전체 선택 / 해제" checked={listRows.length > 0 && listRows.every(r => selectedTxIds.includes(r.id))} onChange={(e) => toggleTxSelectMany(listRows.map(r => r.id), e.target.checked)} className="rounded w-4 h-4 align-middle cursor-pointer" /></th><th className="px-6 py-4">거래일자 / 구분</th><th className="px-6 py-4">거래처명</th><th className="px-6 py-4">거래내용(요약)</th><th className="px-6 py-4 text-right">공급가액 / 부가세</th><th className="px-6 py-4 text-right">총 금액 / 결제방법</th><th className="px-6 py-4 text-center">상태 / 발급</th></tr>
                             </thead>
                             <tbody className="divide-y divide-slate-100">
-                                {listRows.length === 0 && (<tr><td colSpan="6" className="text-center py-12 text-slate-500">{transactions.length === 0 ? '발행된 명세서가 없습니다.' : '조건에 맞는 명세서가 없습니다.'}</td></tr>)}
+                                {listRows.length === 0 && (<tr><td colSpan="7" className="text-center py-12 text-slate-500">{transactions.length === 0 ? '발행된 명세서가 없습니다.' : '조건에 맞는 명세서가 없습니다.'}</td></tr>)}
                                 {listRows.map((tr) => {
                                 const account = accounts.find(a => a.id === tr.accountId);
                                 const b = getTxBreakdown(tr);
                                 const parsed = b.parsed;
                                 const isSales = !tr.txType || tr.txType === 'sales';
+                                const isChecked = selectedTxIds.includes(tr.id);
                                 return (
-                                    <tr key={tr.id} className="hover:bg-slate-50">
+                                    <tr key={tr.id} className={`hover:bg-slate-50 ${isChecked ? 'bg-blue-50/70' : ''}`}>
+                                    <td className="px-3 py-4 text-center align-top"><input type="checkbox" checked={isChecked} onChange={() => toggleTxSelect(tr.id)} className="rounded w-4 h-4 cursor-pointer" title="이 명세서 선택" /></td>
                                     <td className="px-6 py-4">
                                         <div className="text-slate-600 font-medium">{tr.date}</div>
                                         <div className={`text-xs font-bold mt-1 ${isSales ? 'text-blue-600' : 'text-amber-600'}`}>{isSales ? '매출 (청구)' : '매입 (지급)'}</div>
@@ -4405,7 +4447,16 @@
                                                     <td className="px-4 py-4 text-right font-bold text-slate-900">{formatCurrency(g.total)}</td>
                                                     <td className={`px-4 py-4 text-right font-medium ${g.unpaid > 0 ? 'text-red-600' : 'text-slate-400'}`}>{formatCurrency(g.unpaid)}</td>
                                                     <td className="px-6 py-4 text-center" onClick={(e) => e.stopPropagation()}>
-                                                        <div className="flex justify-center gap-1">
+                                                        <div className="flex flex-wrap justify-center gap-1">
+                                                            {(() => {
+                                                                const groupIds = g.dayList.flatMap(d => d.txs.map(t => t.id));
+                                                                const allOn = groupIds.length > 0 && groupIds.every(id => selectedTxIds.includes(id));
+                                                                return (
+                                                                    <label className={`flex items-center gap-1 text-xs px-2 py-1 rounded border cursor-pointer ${allOn ? 'bg-blue-50 border-blue-300 text-blue-700' : 'bg-white border-slate-300 text-slate-600 hover:bg-slate-50'}`} title="이 거래처의 이번 달 명세서 전체 선택 / 해제">
+                                                                        <input type="checkbox" checked={allOn} onChange={() => toggleTxSelectMany(groupIds, !allOn)} className="rounded w-3.5 h-3.5 cursor-pointer" /> 전체
+                                                                    </label>
+                                                                );
+                                                            })()}
                                                             <button onClick={() => switchToAccountList(g.accountId, monthlyMonth)} className="text-xs text-slate-600 hover:text-slate-900 border border-slate-300 px-2 py-1 rounded">명세서 보기</button>
                                                             <button onClick={() => setPrintMonthly({ accountIds: [g.accountId], month: monthlyMonth, txType: monthlyTxType })} className="text-xs text-blue-600 hover:text-blue-800 border border-blue-200 px-2 py-1 rounded flex items-center gap-1"><Icon name="Printer" size={12} /> 거래내역서</button>
                                                         </div>
@@ -4431,7 +4482,8 @@
                                                                             <td className="px-3 py-2 font-medium text-slate-700">{d.date}</td>
                                                                             <td className="px-3 py-2 text-slate-600">
                                                                                 {d.txs.map(t => (
-                                                                                    <div key={t.id} className="flex items-center gap-2">
+                                                                                    <div key={t.id} className={`flex items-center gap-2 rounded px-1 -mx-1 ${selectedTxIds.includes(t.id) ? 'bg-blue-50' : ''}`}>
+                                                                                        <input type="checkbox" checked={selectedTxIds.includes(t.id)} onChange={() => toggleTxSelect(t.id)} className="rounded w-3.5 h-3.5 shrink-0 cursor-pointer" title="이 명세서 선택" />
                                                                                         <span className="truncate max-w-[320px]">{parseTxTitle(t.title, t.amount).summary}</span>
                                                                                         <span className={`px-1.5 rounded text-[10px] ${(t.status === '수금완료' || t.status === '지급완료') ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-500'}`}>{t.status}</span>
                                                                                         <button onClick={() => setPrintTransaction(t)} className="text-blue-600 hover:underline">인쇄</button>
@@ -6451,6 +6503,96 @@
                             </div>
                         </div>
                     </Modal>
+                    );
+                })()}
+
+                {/* ===================== [추가] 선택한 명세서만 통합 보기 ===================== */}
+                {selectedStatement && (() => {
+                    const selTxs = selectedStatement.ids
+                        .map(id => transactions.find(t => t.id === id))
+                        .filter(Boolean)
+                        .sort((a, b) => (a.date || '').localeCompare(b.date || '') || String(a.accountId).localeCompare(String(b.accountId)));
+                    const selSum = selTxs.reduce((acc, t) => {
+                        const b = getTxBreakdown(t);
+                        acc.supply += b.supply; acc.vat += b.vat; acc.total += b.total;
+                        return acc;
+                    }, { supply: 0, vat: 0, total: 0 });
+                    const selDates = selTxs.map(t => t.date).filter(Boolean).sort();
+                    const selPeriod = selDates.length ? (selDates[0] === selDates[selDates.length - 1] ? selDates[0] : `${selDates[0]} ~ ${selDates[selDates.length - 1]}`) : '-';
+                    const accountNames = Array.from(new Set(selTxs.map(t => (accounts.find(a => a.id === t.accountId) || {}).name).filter(Boolean)));
+                    return (
+                    <div className="print-root fixed inset-0 bg-slate-100 z-[60] overflow-y-auto p-8 print:p-0 print:bg-white">
+                    <div className="max-w-6xl mx-auto print:max-w-none">
+                        <div className="sticky top-0 z-10 bg-white border border-slate-200 rounded-lg shadow-sm p-3 mb-6 flex flex-wrap items-center justify-between gap-3 print:hidden">
+                            <div className="flex flex-wrap items-center gap-3 text-sm">
+                                <span className="font-bold text-slate-800 flex items-center gap-1.5"><Icon name="FileText" size={16} /> 선택 명세서 통합 보기</span>
+                                <span className="text-slate-500">선택 {selTxs.length}건 · {selPeriod}</span>
+                            </div>
+                            <div className="flex gap-2">
+                                <button onClick={handlePrint} className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 font-medium text-sm"><Icon name="Printer" size={16} /> 인쇄 / PDF 저장</button>
+                                <button onClick={() => setSelectedStatement(null)} className="px-4 py-2 border border-slate-300 rounded-md text-slate-700 hover:bg-slate-50 text-sm">닫기</button>
+                            </div>
+                        </div>
+                        <div className="print-sheet bg-white border-2 border-slate-800 rounded-md p-8 text-slate-900">
+                            <h2 className="text-2xl font-bold text-center border-b-2 border-slate-800 pb-4 mb-2 tracking-[0.3em]">선택 명세서 통합 내역</h2>
+                            <p className="text-center text-sm text-slate-600 mb-5">거래일자: {selPeriod} · 체크박스로 선택한 명세서 {selTxs.length}건만 합산한 내역입니다.</p>
+                            <div className="flex justify-between items-start text-xs text-slate-600 mb-4 gap-4">
+                                <div className="space-y-0.5">
+                                    <p><span className="font-semibold text-slate-700">공급자</span> · 주식회사 힘 (HYM CORP.)</p>
+                                    <p>사업자번호 130-88-03645 · 대표 이혜윤</p>
+                                </div>
+                                <div className="text-right space-y-0.5">
+                                    <p><span className="font-semibold text-slate-700">대상 거래처</span> · {accountNames.length > 1 ? `${accountNames[0]} 외 ${accountNames.length - 1}곳` : (accountNames[0] || '-')}</p>
+                                    <p>합계금액 <b className="text-slate-900">{formatCurrency(selSum.total)}</b> (부가세 포함)</p>
+                                </div>
+                            </div>
+                            <table className="w-full text-sm border-collapse border border-slate-400">
+                                <thead>
+                                    <tr className="bg-slate-100 text-slate-700 text-xs">
+                                        <th className="border border-slate-400 px-2 py-2 w-10">No</th>
+                                        <th className="border border-slate-400 px-2 py-2 w-24">거래일자</th>
+                                        <th className="border border-slate-400 px-2 py-2">거래처</th>
+                                        <th className="border border-slate-400 px-2 py-2">거래내용</th>
+                                        <th className="border border-slate-400 px-2 py-2 w-24 text-right">공급가액</th>
+                                        <th className="border border-slate-400 px-2 py-2 w-20 text-right">부가세</th>
+                                        <th className="border border-slate-400 px-2 py-2 w-24 text-right">합계</th>
+                                        <th className="border border-slate-400 px-2 py-2 w-20 text-center">상태</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {selTxs.length === 0 && (<tr><td colSpan="8" className="border border-slate-400 px-3 py-10 text-center text-slate-500">선택한 명세서가 없습니다.</td></tr>)}
+                                    {selTxs.map((t, i) => {
+                                        const acc = accounts.find(a => a.id === t.accountId);
+                                        const b = getTxBreakdown(t);
+                                        const isPurch = t.txType === 'purchase';
+                                        return (
+                                            <tr key={t.id} className="align-top">
+                                                <td className="border border-slate-400 px-2 py-1.5 text-center text-slate-500">{i + 1}</td>
+                                                <td className="border border-slate-400 px-2 py-1.5 whitespace-nowrap">{t.date}</td>
+                                                <td className="border border-slate-400 px-2 py-1.5">{acc?.name || '알 수 없음'}<span className="block text-[10px] text-slate-500">{acc?.type || ''}</span></td>
+                                                <td className="border border-slate-400 px-2 py-1.5">{isPurch ? <span className="mr-1 text-[10px] text-amber-600">(매입)</span> : null}{parseTxTitle(t.title, t.amount).summary}</td>
+                                                <td className="border border-slate-400 px-2 py-1.5 text-right">{formatCurrency(b.supply)}</td>
+                                                <td className="border border-slate-400 px-2 py-1.5 text-right">{formatCurrency(b.vat)}</td>
+                                                <td className="border border-slate-400 px-2 py-1.5 text-right font-semibold">{formatCurrency(b.total)}</td>
+                                                <td className="border border-slate-400 px-2 py-1.5 text-center text-[11px]">{t.status}</td>
+                                            </tr>
+                                        );
+                                    })}
+                                </tbody>
+                                <tfoot>
+                                    <tr className="bg-slate-100 font-bold">
+                                        <td className="border border-slate-400 px-2 py-2 text-center" colSpan="4">합계 ({selTxs.length}건)</td>
+                                        <td className="border border-slate-400 px-2 py-2 text-right">{formatCurrency(selSum.supply)}</td>
+                                        <td className="border border-slate-400 px-2 py-2 text-right">{formatCurrency(selSum.vat)}</td>
+                                        <td className="border border-slate-400 px-2 py-2 text-right">{formatCurrency(selSum.total)}</td>
+                                        <td className="border border-slate-400 px-2 py-2"></td>
+                                    </tr>
+                                </tfoot>
+                            </table>
+                            <p className="mt-4 text-[11px] text-slate-500">※ 체크한 명세서만 합산한 참고용 문서이며 서버에 저장되지 않습니다. 개별 명세서를 수정하면 이 화면에도 그대로 반영됩니다.</p>
+                        </div>
+                    </div>
+                    </div>
                     );
                 })()}
 
