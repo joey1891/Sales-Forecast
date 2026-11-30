@@ -1,0 +1,1621 @@
+<!DOCTYPE html>
+<html lang="ko" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>24H 글로벌 수출 시계 & 바이어 통제실</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Inter & JetBrains Mono Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@600;700;800&display=swap" rel="stylesheet" />
+  <!-- Lucide Icons CDN -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'Apple SD Gothic Neo', 'Malgun Gothic', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace']
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    /* 커스텀 스크롤바 스타일링 */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: rgba(15, 23, 42, 0.6);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(51, 65, 85, 0.9);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(6, 182, 212, 0.7);
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-slate-950 text-slate-100 font-sans selection:bg-cyan-500/30 pb-12">
+
+  <!-- 우측 하단 토스트 메시지 박스 (alert 대체) -->
+  <div id="toastContainer" class="fixed bottom-6 right-6 z-50 hidden items-center gap-2.5 bg-emerald-950/95 border border-emerald-400/50 text-emerald-200 px-4 py-3 rounded-xl shadow-2xl backdrop-blur-md transition-all">
+    <i data-lucide="check-circle-2" class="w-5 h-5 text-emerald-400 shrink-0"></i>
+    <span id="toastText" class="text-sm font-medium">알림 메시지</span>
+  </div>
+
+  <!-- ==========================================
+       상단 마스터 커맨드 헤더 (KST 마스터 시계 + 시뮬레이터)
+       ========================================== -->
+  <header class="sticky top-0 z-30 bg-slate-950/90 backdrop-blur-xl border-b border-slate-800/80">
+    <div class="max-w-[1600px] mx-auto px-4 sm:px-6 py-3.5">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <!-- 좌측: 브랜드 타이틀 & KST 마스터 디지털 클락 -->
+        <div class="flex flex-wrap items-center gap-4 sm:gap-6">
+          <div class="flex items-center gap-3">
+            <div class="w-11 h-11 rounded-xl bg-gradient-to-br from-cyan-500 to-blue-600 flex items-center justify-center shadow-lg shadow-cyan-500/20">
+              <i data-lucide="globe" class="w-6 h-6 text-white"></i>
+            </div>
+            <div>
+              <div class="flex items-center gap-2">
+                <span class="text-[11px] font-bold tracking-widest uppercase text-cyan-400">
+                  FOLLOW-THE-SUN COMMAND
+                </span>
+                <span id="liveModeBadge" class="flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-semibold">
+                  <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                  LIVE 실시간
+                </span>
+                <span id="simModeBadge" class="hidden text-[11px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 font-semibold">
+                  시뮬레이션 모드
+                </span>
+              </div>
+              <h1 class="text-lg sm:text-xl font-bold tracking-tight text-white">
+                24H 글로벌 수출 시계 & 바이어 통제실
+              </h1>
+            </div>
+          </div>
+
+          <!-- 서울 KST 마스터 시계 -->
+          <div class="flex items-center gap-3 bg-slate-900/90 border border-slate-700/80 px-4 py-2 rounded-xl">
+            <div>
+              <div class="text-[11px] text-slate-400 font-medium flex items-center gap-1.5">
+                <span>🇰🇷 SEOUL MASTER (KST)</span>
+                <span class="text-slate-500">|</span>
+                <span id="kstMasterDate">--/-- (---)</span>
+              </div>
+              <div class="flex items-baseline gap-1 font-mono">
+                <span id="kstMasterTime" class="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">--:--</span>
+                <span id="kstMasterSec" class="text-sm font-semibold text-cyan-400">:00</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 우측: 글로벌 실시간 KPI 및 액션 버튼 -->
+        <div class="flex flex-wrap items-center gap-2.5 sm:gap-3">
+          <div class="flex items-center gap-4 bg-slate-900/70 border border-slate-800 px-3.5 py-2 rounded-xl text-xs">
+            <div>
+              <span class="text-slate-400 block">현재 영업중 도시</span>
+              <span class="text-base font-bold text-emerald-400">
+                <span id="statOpenCities">0</span>
+                <span class="text-xs font-normal text-slate-400"> / <span id="statTotalCities">0</span>곳</span>
+              </span>
+            </div>
+            <div class="h-7 w-px bg-slate-800"></div>
+            <div>
+              <span class="text-slate-400 block">즉시 통화가능 바이어</span>
+              <span class="text-base font-bold text-cyan-400">
+                <span id="statCallableBuyers">0</span>
+                <span class="text-xs font-normal text-slate-400"> / <span id="statTotalBuyers">0</span>개사</span>
+              </span>
+            </div>
+            <div class="h-7 w-px bg-slate-800 hidden sm:block"></div>
+            <div class="hidden sm:block">
+              <span class="text-slate-400 block">총 수출 파이프라인</span>
+              <span id="statTotalPipeline" class="text-base font-bold text-white">$0</span>
+            </div>
+          </div>
+
+          <button
+            onclick="openAddBuyerModal()"
+            class="flex items-center gap-2 bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-slate-950 font-bold text-sm px-4 py-2.5 rounded-xl shadow-lg shadow-cyan-500/20 transition cursor-pointer"
+          >
+            <i data-lucide="user-plus" class="w-4 h-4"></i>
+            <span>바이어 등록</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- KST 시간대별 자동 전략 가이드 & 24시간 시뮬레이터 컨트롤 -->
+      <div class="mt-3 pt-3 border-t border-slate-800/70 flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+        <div class="flex items-start sm:items-center gap-2.5 text-xs sm:text-sm bg-slate-900/60 border border-slate-800/90 px-3.5 py-2 rounded-xl flex-1">
+          <i data-lucide="sparkles" class="w-4 h-4 text-cyan-400 shrink-0 mt-0.5 sm:mt-0"></i>
+          <div>
+            <span id="strategyBannerTitle" class="font-bold text-cyan-300 mr-2">전략 분석 중...</span>
+            <span id="strategyBannerDesc" class="text-slate-300"></span>
+          </div>
+        </div>
+
+        <!-- 24시간 시뮬레이터 슬라이더 -->
+        <div class="flex flex-wrap items-center gap-2.5 bg-slate-900/80 border border-slate-800 px-3.5 py-2 rounded-xl shrink-0">
+          <div class="flex items-center gap-1.5 text-xs font-medium text-slate-300">
+            <i data-lucide="sliders" class="w-3.5 h-3.5 text-amber-400"></i>
+            <span>KST 시간대 테스트:</span>
+          </div>
+          <input
+            id="simRangeSlider"
+            type="range"
+            min="0"
+            max="1425"
+            step="15"
+            value="1080"
+            class="w-32 sm:w-44 accent-amber-400 cursor-pointer"
+          />
+          <div class="flex flex-wrap items-center gap-1">
+            <button onclick="setSimPreset(540)" class="text-[11px] px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 transition cursor-pointer">09시(주간)</button>
+            <button onclick="setSimPreset(900)" class="text-[11px] px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 transition cursor-pointer">15시(CIS·중동)</button>
+            <button onclick="setSimPreset(1080)" class="text-[11px] px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 transition cursor-pointer">18시(유럽)</button>
+            <button onclick="setSimPreset(1320)" class="text-[11px] px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 transition cursor-pointer">22시(미주)</button>
+            <button
+              id="btnReturnLive"
+              onclick="exitSimulation()"
+              class="hidden items-center gap-1 text-[11px] px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 font-semibold ml-1 cursor-pointer"
+            >
+              ▶ 실시간 복귀
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==========================================
+       메인 대시보드 컨테이너
+       ========================================== -->
+  <main class="max-w-[1600px] mx-auto px-4 sm:px-6 pt-5 space-y-6">
+    <!-- 1단계: 4대 시간 권역 마스터 시계 보드 -->
+    <section>
+      <div class="flex items-center justify-between mb-3">
+        <div class="flex items-center gap-2">
+          <i data-lucide="clock" class="w-4 h-4 text-cyan-400"></i>
+          <h2 class="text-sm font-bold uppercase tracking-wider text-slate-300">
+            Follow-the-Sun 4대 수출 권역 마스터 시계 (클릭 시 권역 필터링)
+          </h2>
+        </div>
+        <button
+          id="btnResetZoneTop"
+          onclick="selectZone('ALL')"
+          class="hidden text-xs text-cyan-400 hover:text-cyan-300 font-semibold cursor-pointer"
+        >
+          전체 4개 권역 모두 보기 →
+        </button>
+      </div>
+
+      <div id="zoneBoardContainer" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
+        <!-- JS에서 동적 렌더링 -->
+      </div>
+    </section>
+
+    <!-- 2단계: 좌측 [핵심 경제국 & 무역도시 그리드] + 우측 [도시별 바이어 CRM] -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <!-- 좌측 7컬럼: 전 세계 핵심 경제국 및 무역도시 보드 -->
+      <section class="lg:col-span-7 bg-slate-900/60 border border-slate-800/90 rounded-2xl p-4 sm:p-5">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+          <div>
+            <h2 class="text-base sm:text-lg font-bold text-white flex items-center gap-2">
+              <i data-lucide="building-2" class="w-5 h-5 text-cyan-400"></i>
+              <span>핵심 경제국 & 무역 거점 도시 (<span id="filteredCityCount">0</span>곳)</span>
+            </h2>
+            <p class="text-xs text-slate-400 mt-0.5">
+              도시 카드를 클릭하면 우측에 해당 도시의 바이어 목록이 필터링되며 즉시 바이어를 추가할 수 있습니다.
+            </p>
+          </div>
+
+          <button
+            onclick="openCityModal()"
+            class="flex items-center gap-1.5 text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 px-3 py-2 rounded-xl transition shrink-0 cursor-pointer self-start sm:self-auto"
+          >
+            <i data-lucide="plus" class="w-3.5 h-3.5 text-cyan-400"></i>
+            <span>무역도시 직접 추가</span>
+          </button>
+        </div>
+
+        <!-- 도시 검색 & 영업중 필터 -->
+        <div class="flex flex-wrap items-center gap-2.5 mb-4">
+          <div class="relative flex-1 min-w-[200px]">
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+            <input
+              id="citySearchInput"
+              type="text"
+              placeholder="국가명(러시아, 우즈베키스탄, 이란 등), 무역도시, 산업 키워드 검색..."
+              class="w-full bg-slate-950 border border-slate-800 focus:border-cyan-500 rounded-xl pl-9 pr-3 py-2 text-xs sm:text-sm text-white placeholder-slate-500 outline-none"
+            />
+          </div>
+
+          <button
+            id="btnOnlyOpenCities"
+            onclick="toggleOnlyOpenCities()"
+            class="flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold border transition cursor-pointer bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200"
+          >
+            <span>☀️ 현재 영업중(골든타임) 도시만 보기</span>
+          </button>
+        </div>
+
+        <!-- 권역 빠른 전환 탭 -->
+        <div id="zoneQuickTabs" class="flex items-center gap-1.5 overflow-x-auto pb-2 mb-3">
+          <!-- JS 렌더링 -->
+        </div>
+
+        <!-- 무역도시 카드 그리드 -->
+        <div id="cityGridContainer" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3 max-h-[760px] overflow-y-auto pr-1">
+          <!-- JS 렌더링 -->
+        </div>
+      </section>
+
+      <!-- 우측 5컬럼: 도시별 바이어 CRM & 수출 파이프라인 관리 -->
+      <section class="lg:col-span-5 bg-slate-900/80 border border-slate-800/90 rounded-2xl p-4 sm:p-5 lg:sticky lg:top-36">
+        <!-- 헤더 -->
+        <div class="flex flex-wrap items-start justify-between gap-3 pb-3.5 border-b border-slate-800">
+          <div>
+            <div class="flex items-center gap-2">
+              <i data-lucide="briefcase" class="w-5 h-5 text-cyan-400"></i>
+              <h2 id="buyerPanelTitle" class="text-base sm:text-lg font-bold text-white">
+                전 세계 타겟 바이어 리스트
+              </h2>
+            </div>
+            <p id="buyerPanelSubtitle" class="text-xs text-slate-400 mt-1">
+              현재 현지 골든타임(영업중)인 도시의 바이어가 최상단에 자동 정렬됩니다.
+            </p>
+          </div>
+
+          <div class="flex items-center gap-1.5">
+            <button
+              id="btnShowAllCitiesInBuyer"
+              onclick="clearSelectedCity()"
+              class="hidden text-xs px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer"
+            >
+              전체 도시 보기
+            </button>
+            <button
+              id="btnQuickAddBuyer"
+              onclick="openAddBuyerModal()"
+              class="flex items-center gap-1 text-xs font-bold bg-cyan-500 hover:bg-cyan-400 text-slate-950 px-3 py-1.5 rounded-lg transition cursor-pointer"
+            >
+              <span>+ 새 바이어</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 바이어 검색 & 복사/CSV 내보내기 툴바 -->
+        <div class="mt-3 space-y-2.5">
+          <div class="flex items-center gap-2">
+            <div class="relative flex-1">
+              <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+              <input
+                id="buyerSearchInput"
+                type="text"
+                placeholder="바이어 기업명, 담당자, 수출 품목 검색..."
+                class="w-full bg-slate-950 border border-slate-800 focus:border-cyan-500 rounded-xl pl-8 pr-3 py-2 text-xs text-white placeholder-slate-500 outline-none"
+              />
+            </div>
+
+            <button
+              onclick="handleCopyBuyerReport()"
+              title="바이어 요약 클립보드 복사"
+              class="flex items-center gap-1 text-xs px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition cursor-pointer"
+            >
+              <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+              <span class="hidden sm:inline">복사</span>
+            </button>
+
+            <button
+              onclick="handleDownloadCSV()"
+              title="엑셀 CSV 파일 다운로드"
+              class="flex items-center gap-1 text-xs px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition cursor-pointer"
+            >
+              <i data-lucide="download" class="w-3.5 h-3.5"></i>
+              <span class="hidden sm:inline">CSV</span>
+            </button>
+          </div>
+
+          <!-- 협상 단계 필터 칩 -->
+          <div id="stageFilterChips" class="flex items-center gap-1.5 overflow-x-auto pb-1">
+            <!-- JS 렌더링 -->
+          </div>
+        </div>
+
+        <!-- 바이어 카드 리스트 -->
+        <div id="buyerListContainer" class="mt-3 space-y-3 max-h-[620px] overflow-y-auto pr-1">
+          <!-- JS 렌더링 -->
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- ==========================================
+       모달 1: 바이어 등록 및 수정 모달
+       ========================================== -->
+  <div id="buyerModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden">
+      <div class="flex items-center justify-between px-5 py-4 border-b border-slate-800">
+        <h3 id="buyerModalHeading" class="text-base font-bold text-white flex items-center gap-2">
+          <span>신규 무역도시 바이어 등록</span>
+        </h3>
+        <button onclick="closeBuyerModal()" class="text-slate-400 hover:text-white cursor-pointer text-lg font-bold">✕</button>
+      </div>
+
+      <form id="buyerForm" class="p-5 space-y-3.5 max-h-[80vh] overflow-y-auto">
+        <input type="hidden" id="bfEditId" value="" />
+        <div>
+          <label class="block text-xs font-semibold text-slate-300 mb-1">소속 권역 및 무역도시 *</label>
+          <select id="bfCityId" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white outline-none focus:border-cyan-400"></select>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 mb-1">바이어 기업명 *</label>
+            <input id="bfCompany" type="text" required placeholder="예: EuroTrade GmbH" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white outline-none focus:border-cyan-400" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 mb-1">수출 타겟 품목</label>
+            <input id="bfProduct" type="text" placeholder="예: 자동차 부품 / K-뷰티" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white outline-none focus:border-cyan-400" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 mb-1">담당자 성명</label>
+            <input id="bfContactName" type="text" placeholder="예: Hans Meyer" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white outline-none focus:border-cyan-400" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 mb-1">직책 / 부서</label>
+            <input id="bfTitle" type="text" placeholder="예: Purchasing Manager" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white outline-none focus:border-cyan-400" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 mb-1">협상 진행 단계</label>
+            <select id="bfStage" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white outline-none focus:border-cyan-400">
+              <option value="발굴/콜드메일">발굴/콜드메일</option>
+              <option value="샘플/견적제출">샘플/견적제출</option>
+              <option value="단가·조건협상">단가·조건협상</option>
+              <option value="계약진행/발주">계약진행/발주</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 mb-1">예상 수출액 (USD $)</label>
+            <input id="bfDealAmount" type="number" min="0" placeholder="예: 250000" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white outline-none focus:border-cyan-400" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 mb-1">주력 교신 채널</label>
+            <select id="bfChannel" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white outline-none focus:border-cyan-400">
+              <option value="Email">Email</option>
+              <option value="WhatsApp">WhatsApp</option>
+              <option value="Telegram">Telegram</option>
+              <option value="Zoom/Teams">Zoom/Teams</option>
+              <option value="LinkedIn">LinkedIn</option>
+              <option value="Phone">Phone</option>
+            </select>
+          </div>
+          <div class="sm:col-span-2">
+            <label class="block text-xs font-semibold text-slate-300 mb-1">이메일 / 메신저 번호</label>
+            <input id="bfContactInfo" type="text" placeholder="이메일 주소 또는 국가번호 포함 연락처" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white outline-none focus:border-cyan-400" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-300 mb-1">협상 조건 및 선호 교신 시간 메모</label>
+          <textarea id="bfNotes" rows="3" placeholder="예: FOB 부산 조건 협의 중. 한국시간 저녁 6시 30분(현지 출근 직후) 화상회의 선호." class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white outline-none focus:border-cyan-400"></textarea>
+        </div>
+
+        <div class="flex items-center justify-end gap-2 pt-2">
+          <button type="button" onclick="closeBuyerModal()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm font-medium cursor-pointer">취소</button>
+          <button type="submit" id="bfSubmitBtn" class="px-5 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-sm font-bold cursor-pointer">바이어 저장</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==========================================
+       모달 2: 커스텀 무역도시 추가 모달
+       ========================================== -->
+  <div id="cityModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-md shadow-2xl overflow-hidden">
+      <div class="flex items-center justify-between px-5 py-4 border-b border-slate-800">
+        <h3 class="text-base font-bold text-white">📍 신규 무역 거점 도시 추가</h3>
+        <button onclick="closeCityModal()" class="text-slate-400 hover:text-white cursor-pointer text-lg font-bold">✕</button>
+      </div>
+
+      <form id="cityForm" class="p-5 space-y-3.5">
+        <div>
+          <label class="block text-xs font-semibold text-slate-300 mb-1">소속 수출 시간 권역</label>
+          <select id="cfZoneId" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white outline-none">
+            <option value="ZONE_1">ZONE 1 · 아시아 · 오세아니아</option>
+            <option value="ZONE_2">ZONE 2 · 인도 · CIS/러시아 · 중동</option>
+            <option value="ZONE_3">ZONE 3 · 유럽 · 아프리카</option>
+            <option value="ZONE_4">ZONE 4 · 북미 · 중남미</option>
+          </select>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2.5">
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 mb-1">국기 이모지</label>
+            <input id="cfFlag" type="text" value="🌐" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white outline-none" />
+          </div>
+          <div class="col-span-2">
+            <label class="block text-xs font-semibold text-slate-300 mb-1">국가명 *</label>
+            <input id="cfCountry" type="text" required placeholder="예: 아제르바이잔 / 모로코" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white outline-none" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-300 mb-1">무역도시명 *</label>
+          <input id="cfCity" type="text" required placeholder="예: 바쿠 / 카사블랑카" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white outline-none" />
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-300 mb-1">표준 시간대 (타임존)</label>
+          <select id="cfTimezone" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white outline-none">
+            <option value="Pacific/Auckland">오클랜드 (UTC+12/+13)</option>
+            <option value="Australia/Sydney">시드니 (UTC+10/+11)</option>
+            <option value="Asia/Vladivostok">블라디보스토크 (UTC+10)</option>
+            <option value="Asia/Tokyo">도쿄 (UTC+9)</option>
+            <option value="Asia/Shanghai">베이징/상하이/울란바토르 (UTC+8)</option>
+            <option value="Asia/Singapore">싱가포르 (UTC+8)</option>
+            <option value="Asia/Novosibirsk">노보시비르스크 (UTC+7)</option>
+            <option value="Asia/Ho_Chi_Minh">호치민/방콕/자카르타 (UTC+7)</option>
+            <option value="Asia/Kolkata">뭄바이/뉴델리 (UTC+5:30)</option>
+            <option value="Asia/Tashkent">타슈켄트/알마티 (UTC+5)</option>
+            <option value="Asia/Dubai">두바이/바쿠 (UTC+4)</option>
+            <option value="Asia/Tehran">테헤란/반다르아바스 (UTC+3:30)</option>
+            <option value="Europe/Moscow">모스크바/상트페테르부르크 (UTC+3)</option>
+            <option value="Asia/Riyadh">리야드/이스탄불 (UTC+3)</option>
+            <option value="Africa/Cairo">카이로/요하네스버그 (UTC+2)</option>
+            <option value="Europe/Berlin">프랑크푸르트/파리/바르샤바 (UTC+1/+2)</option>
+            <option value="Europe/London">런던/카사블랑카 (UTC+0/+1)</option>
+            <option value="America/Sao_Paulo">상파울루/부에노스아이레스 (UTC-3)</option>
+            <option value="America/New_York">뉴욕/토론토/산티아고 (UTC-5/-4)</option>
+            <option value="America/Lima">리마/보고타 (UTC-5)</option>
+            <option value="America/Chicago">시카고/멕시코시티 (UTC-6/-5)</option>
+            <option value="America/Los_Angeles">로스앤젤레스/밴쿠버 (UTC-8/-7)</option>
+          </select>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-300 mb-1">무역 거점 메모</label>
+          <input id="cfRole" type="text" placeholder="예: 카스피해 자원·플랜트 수출 거점" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white outline-none" />
+        </div>
+
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closeCityModal()" class="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 text-sm cursor-pointer">취소</button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-cyan-500 text-slate-950 font-bold text-sm cursor-pointer">거점 추가</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==========================================
+       모달 3: 바이어 삭제 확인 모달 (confirm 대체)
+       ========================================== -->
+  <div id="deleteModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-sm p-5 shadow-2xl">
+      <div class="flex items-center gap-2.5 text-rose-400 mb-3">
+        <span class="text-lg">⚠️</span>
+        <h4 class="text-base font-bold text-white">바이어 삭제 확인</h4>
+      </div>
+      <p class="text-sm text-slate-300 leading-relaxed">
+        <strong id="deleteTargetName" class="text-white"></strong> 바이어 정보를 목록에서 삭제하시겠습니까?
+      </p>
+      <div class="flex justify-end gap-2 mt-5">
+        <button onclick="closeDeleteModal()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold cursor-pointer">취소</button>
+        <button onclick="confirmDeleteBuyer()" class="px-4 py-2 rounded-xl bg-rose-500 hover:bg-rose-400 text-white text-xs font-bold cursor-pointer">삭제하기</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==========================================
+       자바스크립트 애플리케이션 로직
+       ========================================== -->
+  <script>
+    // 1. Follow-the-Sun 4대 수출 권역 정의
+    const ZONES = [
+      {
+        id: 'ZONE_1',
+        code: 'ZONE 1',
+        name: '아시아 · 오세아니아',
+        subtitle: '국내 주간 동시 가동 · 실시간 물류/발주',
+        kstWindow: 'KST 08:00 ~ 16:30',
+        repTimezone: 'Asia/Singapore',
+        repCity: '싱가포르 / 상하이',
+        bgGrad: 'from-emerald-500/20 to-teal-500/5',
+        borderActive: 'border-emerald-400/60',
+        badgeBg: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
+      },
+      {
+        id: 'ZONE_2',
+        code: 'ZONE 2',
+        name: '인도 · CIS/러시아 · 중동',
+        subtitle: '오후 전환 브릿지 · 유라시아/자원/중계무역 거점',
+        kstWindow: 'KST 13:00 ~ 21:00',
+        repTimezone: 'Asia/Dubai',
+        repCity: '모스크바 / 타슈켄트 / 테헤란 / 두바이',
+        bgGrad: 'from-amber-500/20 to-orange-500/5',
+        borderActive: 'border-amber-400/60',
+        badgeBg: 'bg-amber-500/20 text-amber-300 border-amber-500/30'
+      },
+      {
+        id: 'ZONE_3',
+        code: 'ZONE 3',
+        name: '유럽 · 아프리카',
+        subtitle: '저녁 6시 메인 타겟 · 출근 직후 집중 협상',
+        kstWindow: 'KST 17:00 ~ 01:30',
+        repTimezone: 'Europe/Berlin',
+        repCity: '프랑크푸르트 / 런던',
+        bgGrad: 'from-cyan-500/20 to-blue-500/5',
+        borderActive: 'border-cyan-400/60',
+        badgeBg: 'bg-cyan-500/20 text-cyan-300 border-cyan-500/30'
+      },
+      {
+        id: 'ZONE_4',
+        code: 'ZONE 4',
+        name: '북미 · 중남미',
+        subtitle: '심야(동부·남미) & 이른 아침(미 서부) 투트랙',
+        kstWindow: 'KST 21:00~02:00 / 07:30~10:00',
+        repTimezone: 'America/New_York',
+        repCity: '뉴욕 / 상파울루 / LA',
+        bgGrad: 'from-violet-500/20 to-indigo-500/5',
+        borderActive: 'border-violet-400/60',
+        badgeBg: 'bg-violet-500/20 text-violet-300 border-violet-500/30'
+      }
+    ];
+
+    // 2. 전 세계 48개 핵심 경제국가 및 무역도시 데이터 (러시아 분할, 우즈베키스탄, 이란 모두 포함)
+    const INITIAL_CITIES = [
+      // ZONE 1: 아시아 · 오세아니아 (+ 러시아 극동)
+      { id: 'vvo', zoneId: 'ZONE_1', country: '러시아(극동)', flag: '🇷🇺', city: '블라디보스토크', timezone: 'Asia/Vladivostok', role: '극동 최대 무역항·해운·에너지·수산 거점' },
+      { id: 'syd', zoneId: 'ZONE_1', country: '호주', flag: '🇦🇺', city: '시드니', timezone: 'Australia/Sydney', role: '오세아니아 금융·소비재 허브' },
+      { id: 'mel', zoneId: 'ZONE_1', country: '호주', flag: '🇦🇺', city: '멜버른', timezone: 'Australia/Melbourne', role: '호주 최대 컨테이너 항만·유통' },
+      { id: 'tyo', zoneId: 'ZONE_1', country: '일본', flag: '🇯🇵', city: '도쿄', timezone: 'Asia/Tokyo', role: '일본 종합상사·첨단기술 본사' },
+      { id: 'osa', zoneId: 'ZONE_1', country: '일본', flag: '🇯🇵', city: '오사카', timezone: 'Asia/Tokyo', role: '간사이 제조·화학·소재 무역' },
+      { id: 'sha', zoneId: 'ZONE_1', country: '중국', flag: '🇨🇳', city: '상하이', timezone: 'Asia/Shanghai', role: '세계 1위 물동량 항만·경제수도' },
+      { id: 'szx', zoneId: 'ZONE_1', country: '중국', flag: '🇨🇳', city: '선전/광저우', timezone: 'Asia/Shanghai', role: '글로벌 하드웨어·IT 제조 밸리' },
+      { id: 'hkg', zoneId: 'ZONE_1', country: '홍콩', flag: '🇭🇰', city: '홍콩', timezone: 'Asia/Hong_Kong', role: '아시아 중계무역·글로벌 금융' },
+      { id: 'tpe', zoneId: 'ZONE_1', country: '대만', flag: '🇹🇼', city: '타이베이', timezone: 'Asia/Taipei', role: '반도체·전자부품 공급망 핵심' },
+      { id: 'sin', zoneId: 'ZONE_1', country: '싱가포르', flag: '🇸🇬', city: '싱가포르', timezone: 'Asia/Singapore', role: '아세안 본부·해운·원자재 허브' },
+      { id: 'kul', zoneId: 'ZONE_1', country: '말레이시아', flag: '🇲🇾', city: '쿠알라룸푸르', timezone: 'Asia/Kuala_Lumpur', role: '할랄 시장 관문·전기전자 제조' },
+      { id: 'mnl', zoneId: 'ZONE_1', country: '필리핀', flag: '🇵🇭', city: '마닐라', timezone: 'Asia/Manila', role: '소비재·인프라 프로젝트 거점' },
+      { id: 'sgn', zoneId: 'ZONE_1', country: '베트남', flag: '🇻🇳', city: '호치민', timezone: 'Asia/Ho_Chi_Minh', role: '베트남 최대 경제·소비·물류 중심' },
+      { id: 'han', zoneId: 'ZONE_1', country: '베트남', flag: '🇻🇳', city: '하노이', timezone: 'Asia/Ho_Chi_Minh', role: '북부 글로벌 제조클러스터·행정' },
+      { id: 'bkk', zoneId: 'ZONE_1', country: '태국', flag: '🇹🇭', city: '방콕', timezone: 'Asia/Bangkok', role: '인도차이나 반도 유통·모빌리티' },
+      { id: 'jkt', zoneId: 'ZONE_1', country: '인도네시아', flag: '🇮🇩', city: '자카르타', timezone: 'Asia/Jakarta', role: '아세안 최대 인구 내수·자원 대국' },
+
+      // ZONE 2: 인도 · 중앙아시아(CIS)/러시아 · 중동
+      { id: 'ovb', zoneId: 'ZONE_2', country: '러시아(시베리아)', flag: '🇷🇺', city: '노보시비르스크', timezone: 'Asia/Novosibirsk', role: '시베리아 횡단철도(TSR) 물류·중공업 중심' },
+      { id: 'ala', zoneId: 'ZONE_2', country: '카자흐스탄', flag: '🇰🇿', city: '알마티', timezone: 'Asia/Almaty', role: '중앙아시아 최대 상업·유통 중심' },
+      { id: 'tas', zoneId: 'ZONE_2', country: '우즈베키스탄', flag: '🇺🇿', city: '타슈켄트/사마르칸트', timezone: 'Asia/Tashkent', role: 'CIS 최대 인구 내수·플랜트·건자재·소비재 허브' },
+      { id: 'bom', zoneId: 'ZONE_2', country: '인도', flag: '🇮🇳', city: '뭄바이', timezone: 'Asia/Kolkata', role: '인도 최대 항만·금융·수입 관문' },
+      { id: 'del', zoneId: 'ZONE_2', country: '인도', flag: '🇮🇳', city: '뉴델리/구르가온', timezone: 'Asia/Kolkata', role: '북인도 대기업·공공조달·IT' },
+      { id: 'dxb', zoneId: 'ZONE_2', country: 'UAE', flag: '🇦🇪', city: '두바이', timezone: 'Asia/Dubai', role: '중동·아프리카·유럽 중계무역 수도' },
+      { id: 'thr', zoneId: 'ZONE_2', country: '이란', flag: '🇮🇷', city: '테헤란', timezone: 'Asia/Tehran', role: '중동 제조·자동차부품·의료기기·석유화학 중심' },
+      { id: 'bnd', zoneId: 'ZONE_2', country: '이란', flag: '🇮🇷', city: '반다르아바스', timezone: 'Asia/Tehran', role: '페르시아만 최대 컨테이너 무역항·해상 관문' },
+      { id: 'mow', zoneId: 'ZONE_2', country: '러시아(서부)', flag: '🇷🇺', city: '모스크바', timezone: 'Europe/Moscow', role: '러시아 경제·금융·대형 유통망 본사 집중 수도' },
+      { id: 'led', zoneId: 'ZONE_2', country: '러시아(서부)', flag: '🇷🇺', city: '상트페테르부르크', timezone: 'Europe/Moscow', role: '발트해 최대 무역항·유럽권 해상 물류 거점' },
+      { id: 'ruh', zoneId: 'ZONE_2', country: '사우디아라비아', flag: '🇸🇦', city: '리야드', timezone: 'Asia/Riyadh', role: '비전2030 메가 프로젝트·중동 최대 내수' },
+      { id: 'doh', zoneId: 'ZONE_2', country: '카타르', flag: '🇶🇦', city: '도하', timezone: 'Asia/Qatar', role: '에너지·인프라·프리미엄 소비재' },
+      { id: 'ist', zoneId: 'ZONE_2', country: '튀르키예', flag: '🇹🇷', city: '이스탄불', timezone: 'Europe/Istanbul', role: '유럽-중동 연결 제조·관세동맹 거점' },
+      { id: 'tlv', zoneId: 'ZONE_2', country: '이스라엘', flag: '🇮🇱', city: '텔아비브', timezone: 'Asia/Jerusalem', role: '딥테크·방산·의료기기 혁신 허브' },
+
+      // ZONE 3: 유럽 · 아프리카
+      { id: 'fra', zoneId: 'ZONE_3', country: '독일', flag: '🇩🇪', city: '프랑크푸르트', timezone: 'Europe/Berlin', role: '유럽 금융 중심·국제 무역박람회 허브' },
+      { id: 'ham', zoneId: 'ZONE_3', country: '독일', flag: '🇩🇪', city: '함부르크/뮌헨', timezone: 'Europe/Berlin', role: '독일 최대 무역항 및 자동차·기계 산업' },
+      { id: 'ams', zoneId: 'ZONE_3', country: '네덜란드', flag: '🇳🇱', city: '암스테르담/로테르담', timezone: 'Europe/Amsterdam', role: '유럽 제1의 해상 물류 관문(Europort)' },
+      { id: 'par', zoneId: 'ZONE_3', country: '프랑스', flag: '🇫🇷', city: '파리', timezone: 'Europe/Paris', role: '뷰티·패션·리테일·항공우주 본사' },
+      { id: 'mil', zoneId: 'ZONE_3', country: '이탈리아', flag: '🇮🇹', city: '밀라노', timezone: 'Europe/Rome', role: '남유럽 정밀기계·디자인·화학 산업' },
+      { id: 'mad', zoneId: 'ZONE_3', country: '스페인', flag: '🇪🇸', city: '마드리드/바르셀로나', timezone: 'Europe/Madrid', role: '유럽-중남미 연계 유통·신재생에너지' },
+      { id: 'waw', zoneId: 'ZONE_3', country: '폴란드', flag: '🇵🇱', city: '바르샤바', timezone: 'Europe/Warsaw', role: '동유럽 배터리·가전 생산기지 허브' },
+      { id: 'sto', zoneId: 'ZONE_3', country: '스웨덴', flag: '🇸🇪', city: '스톡홀름', timezone: 'Europe/Stockholm', role: '북유럽 친환경·바이오·산업재 거점' },
+      { id: 'lon', zoneId: 'ZONE_3', country: '영국', flag: '🇬🇧', city: '런던', timezone: 'Europe/London', role: '글로벌 금융·이커머스·소비재 트렌드' },
+      { id: 'cai', zoneId: 'ZONE_3', country: '이집트', flag: '🇪🇬', city: '카이로', timezone: 'Africa/Cairo', role: '수에즈 운하 물류·북아프리카 제조거점' },
+      { id: 'jnb', zoneId: 'ZONE_3', country: '남아프리카공화국', flag: '🇿🇦', city: '요하네스버그', timezone: 'Africa/Johannesburg', role: '사하라 이남 아프리카 최대 경제·광물' },
+
+      // ZONE 4: 북미 · 중남미
+      { id: 'gru', zoneId: 'ZONE_4', country: '브라질', flag: '🇧🇷', city: '상파울루', timezone: 'America/Sao_Paulo', role: '남미 GDP 1위 산업·금융·유통 수도' },
+      { id: 'scl', zoneId: 'ZONE_4', country: '칠레', flag: '🇨🇱', city: '산티아고', timezone: 'America/Santiago', role: '남미 FTA 네트워크 허브·핵심광물' },
+      { id: 'nyc', zoneId: 'ZONE_4', country: '미국(동부)', flag: '🇺🇸', city: '뉴욕/뉴저지', timezone: 'America/New_York', role: '북미 최대 소비시장·리테일·금융 본사' },
+      { id: 'yyz', zoneId: 'ZONE_4', country: '캐나다(동부)', flag: '🇨🇦', city: '토론토', timezone: 'America/Toronto', role: '캐나다 최대 경제·유통·모빌리티 중심' },
+      { id: 'ord', zoneId: 'ZONE_4', country: '미국(중부)', flag: '🇺🇸', city: '시카고/휴스턴', timezone: 'America/Chicago', role: '북미 내륙 물류·중장비·에너지 플랜트' },
+      { id: 'mex', zoneId: 'ZONE_4', country: '멕시코', flag: '🇲🇽', city: '멕시코시티/몬테레이', timezone: 'America/Mexico_City', role: '북미 니어쇼어링(USMCA) 핵심 제조기지' },
+      { id: 'lax', zoneId: 'ZONE_4', country: '미국(서부)', flag: '🇺🇸', city: '로스앤젤레스/SF', timezone: 'America/Los_Angeles', role: '태평양 최대 수입항만·실리콘밸리 테크' }
+    ];
+
+    // 3. 초기 샘플 바이어 데이터
+    const INITIAL_BUYERS = [
+      {
+        id: 'b1',
+        cityId: 'sgn',
+        company: 'Saigon Mega Retail Group',
+        contactName: 'Nguyen Minh Tuan',
+        title: '수입총괄 디렉터',
+        product: '프리미엄 K-뷰티 & 건강기능식품',
+        stage: '단가·조건협상',
+        dealAmount: 185000,
+        channel: 'WhatsApp',
+        contactInfo: '+84-90-123-4567',
+        notes: 'MOQ 3,000개 조건 FOB 부산 견적 발송 완료. 목요일 오후 샘플 피드백 예정.'
+      },
+      {
+        id: 'b_uz',
+        cityId: 'tas',
+        company: 'SilkRoad Industrial Supply LLC',
+        contactName: 'Rustam Karimov',
+        title: '구매본부장',
+        product: '친환경 건축자재 & 공조설비',
+        stage: '샘플/견적제출',
+        dealAmount: 310000,
+        channel: 'Telegram',
+        contactInfo: '@r_karimov_uz',
+        notes: '타슈켄트 신도시 개발 프로젝트 벤더. KST 오후 2시(현지 오전 10시) 텔레그램 소통 원활.'
+      },
+      {
+        id: 'b_ru',
+        cityId: 'mow',
+        company: 'Eurasia AutoParts Distribution',
+        contactName: 'Dmitry Volkov',
+        title: 'Import Director',
+        product: '자동차 애프터마켓 소모품',
+        stage: '단가·조건협상',
+        dealAmount: 480000,
+        channel: 'Telegram',
+        contactInfo: '+7-495-000-1234',
+        notes: '모스크바 물류창고 직납 문의. KST 오후 3시 30분(현지 출근 직후) 화상 콜 선호.'
+      },
+      {
+        id: 'b2',
+        cityId: 'dxb',
+        company: 'Al Noor Gulf Trading LLC',
+        contactName: 'Tariq Al-Mansoor',
+        title: 'Procurement VP',
+        product: '산업용 친환경 냉각 설비 부품',
+        stage: '샘플/견적제출',
+        dealAmount: 420000,
+        channel: 'Zoom/Teams',
+        contactInfo: 't.mansoor@alnoor-gulf.ae',
+        notes: '제벨알리 프리존(JAFZA) 재수출 물량 논의 중. KST 15:00(두바이 10:00) 화상미팅 선호.'
+      },
+      {
+        id: 'b3',
+        cityId: 'fra',
+        company: 'RheinTech Industrials GmbH',
+        contactName: 'Lukas Weber',
+        title: 'Head of Global Sourcing',
+        product: '정밀 자동화 센서 모듈',
+        stage: '계약진행/발주',
+        dealAmount: 650000,
+        channel: 'Email',
+        contactInfo: 'l.weber@rheintech.de',
+        notes: 'CE 인증 서류 검토 통과. 저녁 6시(현지 오전 10시) 최종 납기 스케줄 확정 콜 대기.'
+      },
+      {
+        id: 'b4',
+        cityId: 'nyc',
+        company: 'Hudson Bay Consumer Brands',
+        contactName: 'Rachel Vance',
+        title: 'Senior Buyer',
+        product: '친환경 패키징 용기',
+        stage: '발굴/콜드메일',
+        dealAmount: 290000,
+        channel: 'LinkedIn',
+        contactInfo: 'rvance@hudsonbrands.us',
+        notes: '북미 동부 리테일 체인 납품 벤더. 한국 밤 10시(뉴욕 오전 9시) 디스커버리 콜 제안 완료.'
+      }
+    ];
+
+    const STAGES = [
+      { label: '발굴/콜드메일', color: 'bg-slate-700 text-slate-200 border-slate-600' },
+      { label: '샘플/견적제출', color: 'bg-blue-500/20 text-blue-300 border-blue-500/40' },
+      { label: '단가·조건협상', color: 'bg-amber-500/20 text-amber-300 border-amber-500/40' },
+      { label: '계약진행/발주', color: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40' }
+    ];
+
+    // 4. 애플리케이션 상태 관리 (localStorage 연동)
+    const STORAGE_KEYS = {
+      CITIES: 'fts_export_cities_v2',
+      BUYERS: 'fts_export_buyers_v2'
+    };
+
+    let state = {
+      cities: loadFromStorage(STORAGE_KEYS.CITIES, INITIAL_CITIES),
+      buyers: loadFromStorage(STORAGE_KEYS.BUYERS, INITIAL_BUYERS),
+      isSimulating: false,
+      simMinutesKST: 18 * 60,
+      selectedZone: 'ALL',
+      selectedCityId: null,
+      onlyOpenCities: false,
+      citySearch: '',
+      buyerSearch: '',
+      stageFilter: 'ALL',
+      deleteTargetId: null,
+      lastRenderedMinute: -1
+    };
+
+    function loadFromStorage(key, fallback) {
+      try {
+        const saved = localStorage.getItem(key);
+        if (saved) return JSON.parse(saved);
+      } catch (e) {
+        console.warn('Storage load skipped:', e);
+      }
+      return fallback;
+    }
+
+    function saveToStorage() {
+      try {
+        localStorage.setItem(STORAGE_KEYS.CITIES, JSON.stringify(state.cities));
+        localStorage.setItem(STORAGE_KEYS.BUYERS, JSON.stringify(state.buyers));
+      } catch (e) {
+        console.warn('Storage save skipped:', e);
+      }
+    }
+
+    // HTML 이스케이프 헬퍼 (XSS 방지)
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    // 토스트 알림 함수
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toastContainer');
+      const txt = document.getElementById('toastText');
+      txt.textContent = msg;
+      el.classList.remove('hidden');
+      el.classList.add('flex');
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        el.classList.add('hidden');
+        el.classList.remove('flex');
+      }, 3000);
+    }
+
+    // 5. 기준 시각 및 타임존 상세 계산 함수
+    function getActiveDate() {
+      const now = new Date();
+      if (!state.isSimulating) return now;
+      const kstDateStr = now.toLocaleDateString('en-CA', { timeZone: 'Asia/Seoul' });
+      const hh = String(Math.floor(state.simMinutesKST / 60)).padStart(2, '0');
+      const mm = String(state.simMinutesKST % 60).padStart(2, '0');
+      return new Date(`${kstDateStr}T${hh}:${mm}:00+09:00`);
+    }
+
+    function getTimeDetails(baseDate, timeZone) {
+      try {
+        const formatter = new Intl.DateTimeFormat('en-GB', {
+          timeZone,
+          year: 'numeric',
+          month: '2-digit',
+          day: '2-digit',
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+          weekday: 'short',
+          hour12: false
+        });
+        const parts = formatter.formatToParts(baseDate);
+        const map = {};
+        parts.forEach((p) => { map[p.type] = p.value; });
+
+        const hour = parseInt(map.hour, 10) % 24;
+        const minute = parseInt(map.minute, 10);
+        const second = parseInt(map.second, 10);
+
+        const kstDateStr = baseDate.toLocaleString('en-US', { timeZone: 'Asia/Seoul' });
+        const targetDateStr = baseDate.toLocaleString('en-US', { timeZone });
+        const diffMs = new Date(targetDateStr).getTime() - new Date(kstDateStr).getTime();
+        const diffHours = Math.round((diffMs / (1000 * 60 * 60)) * 2) / 2;
+        const diffLabel = diffHours === 0 ? 'KST 동일' : diffHours > 0 ? `KST +${diffHours}h` : `KST ${diffHours}h`;
+
+        const decimalHour = hour + minute / 60;
+        let status = 'NIGHT';
+        let statusPriority = 4;
+
+        if (decimalHour >= 9 && decimalHour < 17.5) {
+          status = 'OPEN';
+          statusPriority = 1;
+        } else if (decimalHour >= 8 && decimalHour < 9) {
+          status = 'PRE_OPEN';
+          statusPriority = 2;
+        } else if (decimalHour >= 17.5 && decimalHour < 19.5) {
+          status = 'CLOSING';
+          statusPriority = 3;
+        }
+
+        // KST 기준 오픈 시각 계산 (30분 시차 대응 포함)
+        const kstParts = new Intl.DateTimeFormat('en-GB', {
+          timeZone: 'Asia/Seoul',
+          hour: '2-digit',
+          minute: '2-digit',
+          hour12: false
+        }).formatToParts(baseDate);
+        const kstH = parseInt(kstParts.find((p) => p.type === 'hour')?.value || '0', 10) % 24;
+        const kstM = parseInt(kstParts.find((p) => p.type === 'minute')?.value || '0', 10);
+        const currentKstTotalMin = kstH * 60 + kstM;
+        const targetCurTotalMin = hour * 60 + minute;
+        const minsUntil9AM = (9 * 60 - targetCurTotalMin + 1440) % 1440;
+        const openKstTotalMin = (currentKstTotalMin + minsUntil9AM) % 1440;
+        const openKstHH = String(Math.floor(openKstTotalMin / 60)).padStart(2, '0');
+        const openKstMM = String(openKstTotalMin % 60).padStart(2, '0');
+
+        return {
+          timeStr: `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`,
+          secStr: String(second).padStart(2, '0'),
+          dateStr: `${map.month}/${map.day} (${map.weekday})`,
+          hour,
+          minute,
+          decimalHour,
+          diffHours,
+          diffLabel,
+          status,
+          statusPriority,
+          openKstHourStr: `${openKstHH}:${openKstMM}`
+        };
+      } catch (err) {
+        return {
+          timeStr: '--:--',
+          secStr: '00',
+          dateStr: '--/--',
+          hour: 0,
+          minute: 0,
+          decimalHour: 0,
+          diffHours: 0,
+          diffLabel: 'KST',
+          status: 'NIGHT',
+          statusPriority: 4,
+          openKstHourStr: '--:--'
+        };
+      }
+    }
+
+    function getStrategyBanner(decimalHour) {
+      if (decimalHour >= 7.5 && decimalHour < 9.5) {
+        return {
+          title: '🌅 이른 아침 미 서부(LA) 클로징 & 극동러시아·오세아니아 오픈',
+          desc: '미국 서부가 오후 마감 피크이며 블라디보스토크·시드니·도쿄가 업무를 시작했습니다.'
+        };
+      }
+      if (decimalHour >= 9.5 && decimalHour < 13.5) {
+        return {
+          title: '☀️ 주간 아시아·오세아니아 전면 가동 시간 (ZONE 1 피크)',
+          desc: '일본·중국·베트남·싱가포르·인도네시아 전역이 골든타임입니다. 실시간 발주와 물류를 처리하세요.'
+        };
+      }
+      if (decimalHour >= 13.5 && decimalHour < 17.5) {
+        return {
+          title: '🌤️ 오후 유라시아 브릿지 가동 (우즈베키스탄·이란·러시아 모스크바·두바이 출근)',
+          desc: '타슈켄트(13시)·두바이(14시)·테헤란(14:30)·모스크바(15시) 바이어가 순차 출근했습니다. CIS·중동 집중 공략 시간!'
+        };
+      }
+      if (decimalHour >= 17.5 && decimalHour < 21.5) {
+        return {
+          title: '🔥 저녁 6시 이후 유럽·중동·러시아 골든 오버랩 (ZONE 2 오후 + ZONE 3 출근)',
+          desc: '국내 업무 방해 없이 수출에만 몰입하는 핵심 시간대! 독일·영국·프랑스·폴란드 바이어가 막 출근했습니다.'
+        };
+      }
+      if (decimalHour >= 21.5 || decimalHour < 2) {
+        return {
+          title: '🌎 심야 유럽 오후 협상 & 북미·남미 오픈 (ZONE 3 + ZONE 4 동시 타격)',
+          desc: '브라질 상파울루와 미국 뉴욕·토론토·시카고가 오전 업무를 시작했습니다. 화상 미팅으로 계약을 클로징하세요.'
+        };
+      }
+      return {
+        title: '🌙 심야 미주 단독 가동 시간 (북미·중남미 주간 영업중)',
+        desc: '미국 동부·서부 및 중남미 전역이 한낮 피크타임입니다. 예약 메일 발송 또는 북미 전담 콜을 진행하세요.'
+      };
+    }
+
+    // 6. 데이터 가공 (도시 + 실시간 시간 + 바이어 수 결합)
+    function getEnrichedCities(activeDate) {
+      return state.cities.map((c) => {
+        const time = getTimeDetails(activeDate, c.timezone);
+        const cityBuyers = state.buyers.filter((b) => b.cityId === c.id);
+        return {
+          ...c,
+          time,
+          buyerCount: cityBuyers.length
+        };
+      });
+    }
+
+    // 7. 전체 대시보드 렌더링
+    function renderDashboard() {
+      const activeDate = getActiveDate();
+      const kstInfo = getTimeDetails(activeDate, 'Asia/Seoul');
+      const enrichedCities = getEnrichedCities(activeDate);
+
+      // 헤더 마스터 시계 & 시뮬레이터 상태 반영
+      document.getElementById('kstMasterDate').textContent = kstInfo.dateStr;
+      document.getElementById('kstMasterTime').textContent = kstInfo.timeStr;
+      const secEl = document.getElementById('kstMasterSec');
+      if (state.isSimulating) {
+        secEl.classList.add('hidden');
+        document.getElementById('liveModeBadge').classList.add('hidden');
+        document.getElementById('simModeBadge').classList.remove('hidden');
+        document.getElementById('btnReturnLive').classList.remove('hidden');
+        document.getElementById('btnReturnLive').classList.add('flex');
+      } else {
+        secEl.classList.remove('hidden');
+        secEl.textContent = `:${kstInfo.secStr}`;
+        document.getElementById('liveModeBadge').classList.remove('hidden');
+        document.getElementById('simModeBadge').classList.add('hidden');
+        document.getElementById('btnReturnLive').classList.add('hidden');
+        document.getElementById('btnReturnLive').classList.remove('flex');
+        document.getElementById('simRangeSlider').value = kstInfo.hour * 60 + Math.floor(kstInfo.minute / 15) * 15;
+      }
+
+      // 전략 배너 업데이트
+      const banner = getStrategyBanner(kstInfo.decimalHour);
+      document.getElementById('strategyBannerTitle').textContent = banner.title;
+      document.getElementById('strategyBannerDesc').textContent = banner.desc;
+
+      // 글로벌 KPI 통계 업데이트
+      const openCitiesNow = enrichedCities.filter((c) => c.time.status === 'OPEN').length;
+      const callableBuyersNow = state.buyers.filter((b) => {
+        const ct = enrichedCities.find((c) => c.id === b.cityId);
+        return ct && ct.time.status === 'OPEN';
+      }).length;
+      const totalPipeline = state.buyers.reduce((acc, b) => acc + (Number(b.dealAmount) || 0), 0);
+
+      document.getElementById('statOpenCities').textContent = openCitiesNow;
+      document.getElementById('statTotalCities').textContent = state.cities.length;
+      document.getElementById('statCallableBuyers').textContent = callableBuyersNow;
+      document.getElementById('statTotalBuyers').textContent = state.buyers.length;
+      document.getElementById('statTotalPipeline').textContent = '$' + totalPipeline.toLocaleString();
+
+      // 1단계: 4대 권역 보드 렌더링
+      document.getElementById('btnResetZoneTop').classList.toggle('hidden', state.selectedZone === 'ALL');
+      const zoneBoardHtml = ZONES.map((z) => {
+        const zCities = enrichedCities.filter((c) => c.zoneId === z.id);
+        const openCount = zCities.filter((c) => c.time.status === 'OPEN').length;
+        const buyerCount = zCities.reduce((s, c) => s + c.buyerCount, 0);
+        const repTime = getTimeDetails(activeDate, z.repTimezone);
+        const isSelected = state.selectedZone === z.id;
+        const isGolden = openCount > 0;
+
+        const cardCls = isSelected
+          ? `${z.borderActive} ring-2 ring-cyan-400/40 bg-slate-900`
+          : isGolden
+          ? `${z.borderActive} bg-slate-900/90 shadow-lg`
+          : 'border-slate-800/90 bg-slate-900/40 opacity-80 hover:opacity-100';
+
+        const statusBadge = isGolden
+          ? `<span class="flex items-center gap-1.5 text-xs font-bold text-emerald-300 bg-emerald-500/20 border border-emerald-500/40 px-2.5 py-0.5 rounded-full">
+               <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+               골든타임 (${openCount}개 도시)
+             </span>`
+          : `<span class="text-xs text-slate-400 bg-slate-800/80 px-2 py-0.5 rounded-full">비업무 / 대기중</span>`;
+
+        return `
+          <div onclick="selectZone('${isSelected ? 'ALL' : z.id}')" class="relative rounded-2xl p-4 border transition-all cursor-pointer bg-gradient-to-br ${z.bgGrad} ${cardCls}">
+            <div class="flex items-center justify-between gap-1 mb-2">
+              <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${z.badgeBg}">
+                ${z.code} · ${z.kstWindow}
+              </span>
+              ${statusBadge}
+            </div>
+            <div class="flex items-end justify-between mt-3 gap-2">
+              <div>
+                <h3 class="text-base font-bold text-white">${z.name}</h3>
+                <p class="text-xs text-slate-400 mt-0.5">${z.subtitle}</p>
+              </div>
+              <div class="text-right shrink-0">
+                <span class="text-[10px] text-slate-400 block">${z.repCity}</span>
+                <span class="font-mono text-2xl font-extrabold text-white">${repTime.timeStr}</span>
+              </div>
+            </div>
+            <div class="mt-3.5 pt-2.5 border-t border-slate-800/80 flex items-center justify-between text-xs text-slate-300">
+              <span>거점 도시 ${zCities.length}곳</span>
+              <span class="font-semibold text-cyan-300">관리 바이어 ${buyerCount}개사</span>
+            </div>
+          </div>
+        `;
+      }).join('');
+      document.getElementById('zoneBoardContainer').innerHTML = zoneBoardHtml;
+
+      // 권역 빠른 탭 렌더링
+      const tabs = [
+        { id: 'ALL', label: '전체 권역' },
+        { id: 'ZONE_1', label: 'Zone 1 · 아시아/극동러시아' },
+        { id: 'ZONE_2', label: 'Zone 2 · CIS·러시아/이란/중동' },
+        { id: 'ZONE_3', label: 'Zone 3 · 유럽/아프리카' },
+        { id: 'ZONE_4', label: 'Zone 4 · 북미/중남미' }
+      ];
+      document.getElementById('zoneQuickTabs').innerHTML = tabs.map((t) => `
+        <button onclick="selectZone('${t.id}')" class="text-xs px-3 py-1.5 rounded-lg font-semibold whitespace-nowrap transition cursor-pointer ${
+          state.selectedZone === t.id ? 'bg-cyan-500 text-slate-950' : 'bg-slate-800/70 text-slate-300 hover:bg-slate-800'
+        }">${t.label}</button>
+      `).join('');
+
+      // 영업중 스위치 스타일 반영
+      const openBtn = document.getElementById('btnOnlyOpenCities');
+      openBtn.className = `flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold border transition cursor-pointer ${
+        state.onlyOpenCities
+          ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300'
+          : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200'
+      }`;
+
+      // 좌측 도시 필터링 & 정렬
+      const qCity = state.citySearch.trim().toLowerCase();
+      const filteredCities = enrichedCities
+        .filter((c) => {
+          if (state.selectedZone !== 'ALL' && c.zoneId !== state.selectedZone) return false;
+          if (state.onlyOpenCities && c.time.status !== 'OPEN') return false;
+          if (qCity) {
+            return (
+              c.city.toLowerCase().includes(qCity) ||
+              c.country.toLowerCase().includes(qCity) ||
+              c.role.toLowerCase().includes(qCity)
+            );
+          }
+          return true;
+        })
+        .sort((a, b) => {
+          if (a.time.statusPriority !== b.time.statusPriority) {
+            return a.time.statusPriority - b.time.statusPriority;
+          }
+          return b.time.diffHours - a.time.diffHours;
+        });
+
+      document.getElementById('filteredCityCount').textContent = filteredCities.length;
+
+      if (filteredCities.length === 0) {
+        document.getElementById('cityGridContainer').innerHTML = `
+          <div class="col-span-full py-12 text-center text-slate-400 text-sm">
+            조건에 해당하는 무역도시가 없습니다. 검색어나 영업중 필터를 해제해 보세요.
+          </div>
+        `;
+      } else {
+        document.getElementById('cityGridContainer').innerHTML = filteredCities.map((c) => {
+          const isSelected = state.selectedCityId === c.id;
+          const isOpen = c.time.status === 'OPEN';
+          const isPre = c.time.status === 'PRE_OPEN';
+          const isClosing = c.time.status === 'CLOSING';
+          const progressPct = Math.max(0, Math.min(100, ((c.time.decimalHour - 8) / 10) * 100));
+
+          const cardBorder = isSelected
+            ? 'bg-cyan-950/40 border-cyan-400 ring-2 ring-cyan-400/30'
+            : isOpen
+            ? 'bg-slate-900/95 border-emerald-500/40 hover:border-emerald-400'
+            : isPre || isClosing
+            ? 'bg-slate-900/80 border-amber-500/30 hover:border-amber-400/60'
+            : 'bg-slate-950/70 border-slate-800/80 opacity-75 hover:opacity-100 hover:border-slate-700';
+
+          let statusHtml = `<span class="text-slate-500">🌙 비업무 (KST ${c.time.openKstHourStr} 오픈)</span>`;
+          let barColor = 'bg-slate-700';
+          if (isOpen) {
+            statusHtml = `<span class="font-bold text-emerald-400">☀️ 영업중 골든타임</span>`;
+            barColor = 'bg-emerald-400';
+          } else if (isPre) {
+            statusHtml = `<span class="font-semibold text-amber-300">🌅 출근 임박 (곧 09시)</span>`;
+            barColor = 'bg-amber-400';
+          } else if (isClosing) {
+            statusHtml = `<span class="font-semibold text-orange-300">🌇 업무 마감 시간대</span>`;
+            barColor = 'bg-amber-400';
+          }
+
+          return `
+            <div onclick="toggleSelectCity('${c.id}')" class="group rounded-xl p-3.5 border transition-all cursor-pointer flex flex-col justify-between ${cardBorder}">
+              <div>
+                <div class="flex items-start justify-between gap-2">
+                  <div>
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                      <span class="text-base">${escapeHtml(c.flag)}</span>
+                      <span class="text-xs font-semibold text-slate-400">${escapeHtml(c.country)}</span>
+                      <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 font-mono">${c.time.diffLabel}</span>
+                    </div>
+                    <h3 class="text-base font-bold text-white mt-0.5 group-hover:text-cyan-300 transition">${escapeHtml(c.city)}</h3>
+                  </div>
+                  <div class="text-right shrink-0">
+                    <div class="font-mono text-xl font-extrabold text-white leading-none">${c.time.timeStr}</div>
+                    <span class="text-[10px] text-slate-400">${c.time.dateStr}</span>
+                  </div>
+                </div>
+                <p class="text-[11px] text-slate-400 mt-2 truncate" title="${escapeHtml(c.role)}">${escapeHtml(c.role)}</p>
+                <div class="mt-2.5">
+                  <div class="flex items-center justify-between text-[11px] mb-1">${statusHtml}</div>
+                  <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                    <div class="h-full rounded-full transition-all ${barColor}" style="width: ${isOpen || isPre || isClosing ? progressPct : 10}%"></div>
+                  </div>
+                </div>
+              </div>
+              <div class="mt-3 pt-2.5 border-t border-slate-800/80 flex items-center justify-between">
+                <span class="text-xs font-semibold ${c.buyerCount > 0 ? 'text-cyan-300' : 'text-slate-500'}">
+                  👥 바이어 ${c.buyerCount}곳
+                </span>
+                <button
+                  onclick="event.stopPropagation(); openAddBuyerModal('${c.id}')"
+                  class="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-cyan-500 hover:text-slate-950 text-slate-200 transition cursor-pointer"
+                >
+                  + 바이어 추가
+                </button>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      // 우측 바이어 패널 업데이트
+      renderBuyerSection(enrichedCities);
+    }
+
+    function getFilteredBuyers(enrichedCities) {
+      const cityMap = {};
+      enrichedCities.forEach((c) => { cityMap[c.id] = c; });
+      const qBuyer = state.buyerSearch.trim().toLowerCase();
+
+      return state.buyers
+        .map((b) => ({ ...b, cityObj: cityMap[b.cityId] }))
+        .filter((b) => {
+          if (!b.cityObj) return false;
+          if (state.selectedCityId && b.cityId !== state.selectedCityId) return false;
+          if (!state.selectedCityId && state.selectedZone !== 'ALL' && b.cityObj.zoneId !== state.selectedZone) return false;
+          if (state.stageFilter !== 'ALL' && b.stage !== state.stageFilter) return false;
+          if (qBuyer) {
+            return (
+              (b.company || '').toLowerCase().includes(qBuyer) ||
+              (b.contactName || '').toLowerCase().includes(qBuyer) ||
+              (b.product || '').toLowerCase().includes(qBuyer) ||
+              b.cityObj.city.toLowerCase().includes(qBuyer) ||
+              b.cityObj.country.toLowerCase().includes(qBuyer)
+            );
+          }
+          return true;
+        })
+        .sort((a, b) => a.cityObj.time.statusPriority - b.cityObj.time.statusPriority);
+    }
+
+    function renderBuyerSection(enrichedCities) {
+      const activeCity = enrichedCities.find((c) => c.id === state.selectedCityId) || null;
+      const titleEl = document.getElementById('buyerPanelTitle');
+      const subEl = document.getElementById('buyerPanelSubtitle');
+      const btnAllCities = document.getElementById('btnShowAllCitiesInBuyer');
+      const btnQuickAdd = document.getElementById('btnQuickAddBuyer');
+
+      if (activeCity) {
+        titleEl.textContent = `${activeCity.flag} ${activeCity.city} (${activeCity.country}) 바이어`;
+        subEl.innerHTML = `현지 시각 <strong class="text-white font-mono">${activeCity.time.timeStr}</strong> · ${escapeHtml(activeCity.role)}`;
+        btnAllCities.classList.remove('hidden');
+        btnQuickAdd.innerHTML = `<span>+ ${escapeHtml(activeCity.city)} 바이어 추가</span>`;
+      } else if (state.selectedZone !== 'ALL') {
+        const z = ZONES.find((zn) => zn.id === state.selectedZone);
+        titleEl.textContent = `${z ? z.name : ''} 바이어`;
+        subEl.textContent = '현재 현지 골든타임(영업중)인 도시의 바이어가 최상단에 자동 정렬됩니다.';
+        btnAllCities.classList.add('hidden');
+        btnQuickAdd.innerHTML = `<span>+ 새 바이어</span>`;
+      } else {
+        titleEl.textContent = '전 세계 타겟 바이어 리스트';
+        subEl.textContent = '현재 현지 골든타임(영업중)인 도시의 바이어가 최상단에 자동 정렬됩니다.';
+        btnAllCities.classList.add('hidden');
+        btnQuickAdd.innerHTML = `<span>+ 새 바이어</span>`;
+      }
+
+      const filteredBuyers = getFilteredBuyers(enrichedCities);
+
+      // 단계 필터 칩 렌더링
+      const chipsHtml = [
+        `<button onclick="setStageFilter('ALL')" class="text-[11px] px-2.5 py-1 rounded-lg font-semibold whitespace-nowrap cursor-pointer ${
+          state.stageFilter === 'ALL' ? 'bg-slate-200 text-slate-900' : 'bg-slate-800/80 text-slate-400 hover:text-slate-200'
+        }">전체 (${filteredBuyers.length})</button>`,
+        ...STAGES.map((s) => `
+          <button onclick="setStageFilter('${s.label}')" class="text-[11px] px-2.5 py-1 rounded-lg font-semibold whitespace-nowrap border cursor-pointer ${
+            state.stageFilter === s.label ? s.color : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200'
+          }">${s.label}</button>
+        `)
+      ].join('');
+      document.getElementById('stageFilterChips').innerHTML = chipsHtml;
+
+      // 바이어 리스트 렌더링
+      const listContainer = document.getElementById('buyerListContainer');
+      if (filteredBuyers.length === 0) {
+        listContainer.innerHTML = `
+          <div class="py-14 px-4 text-center border border-dashed border-slate-800 rounded-xl">
+            <p class="text-sm font-semibold text-slate-300">등록된 바이어가 없습니다.</p>
+            <p class="text-xs text-slate-500 mt-1 mb-4">좌측 무역도시 카드의 [+ 바이어 추가] 버튼을 눌러 거점별 바이어를 정리해 보세요.</p>
+            <button onclick="openAddBuyerModal('${activeCity ? activeCity.id : ''}')" class="inline-flex items-center gap-1.5 text-xs font-bold bg-cyan-500 hover:bg-cyan-400 text-slate-950 px-4 py-2 rounded-xl cursor-pointer">
+              + 첫 바이어 등록하기
+            </button>
+          </div>
+        `;
+        return;
+      }
+
+      listContainer.innerHTML = filteredBuyers.map((b) => {
+        const isBuyerOpen = b.cityObj.time.status === 'OPEN';
+        const stObj = STAGES.find((st) => st.label === b.stage);
+        const stageCls = stObj ? stObj.color : 'bg-slate-800 text-slate-300 border-slate-700';
+
+        return `
+          <div class="rounded-xl p-3.5 border transition ${
+            isBuyerOpen ? 'bg-slate-950/90 border-emerald-500/40 shadow-md' : 'bg-slate-950/60 border-slate-800/90'
+          }">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="text-sm">${escapeHtml(b.cityObj.flag)}</span>
+                <span class="text-xs font-bold text-slate-200">${escapeHtml(b.cityObj.city)}</span>
+                <span class="font-mono text-xs font-bold text-cyan-300 bg-slate-900 px-1.5 py-0.5 rounded">현지 ${b.cityObj.time.timeStr}</span>
+                ${
+                  isBuyerOpen
+                    ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">즉시 교신 가능</span>`
+                    : `<span class="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-400">KST ${b.cityObj.time.openKstHourStr} 오픈</span>`
+                }
+              </div>
+              <span class="text-[10px] font-bold px-2 py-0.5 rounded-full border ${stageCls}">${escapeHtml(b.stage)}</span>
+            </div>
+
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <h4 class="text-sm sm:text-base font-bold text-white">${escapeHtml(b.company)}</h4>
+                <p class="text-xs text-slate-300 mt-0.5">
+                  ${escapeHtml(b.contactName)}${b.title ? ` · ${escapeHtml(b.title)}` : ''}
+                </p>
+              </div>
+              ${
+                Number(b.dealAmount) > 0
+                  ? `<div class="text-right shrink-0">
+                       <span class="text-[10px] text-slate-400 block">예상 수출액</span>
+                       <span class="text-sm font-extrabold text-emerald-400 font-mono">$${Number(b.dealAmount).toLocaleString()}</span>
+                     </div>`
+                  : ''
+              }
+            </div>
+
+            <div class="mt-2.5 flex flex-wrap items-center gap-2 text-xs">
+              ${
+                b.product
+                  ? `<span class="bg-slate-900 border border-slate-800 text-cyan-200 px-2.5 py-1 rounded-lg">📦 ${escapeHtml(b.product)}</span>`
+                  : ''
+              }
+              <span class="bg-slate-900 border border-slate-800 text-slate-300 px-2.5 py-1 rounded-lg">
+                💬 ${escapeHtml(b.channel)}: <strong class="text-white font-medium">${escapeHtml(b.contactInfo || '-')}</strong>
+              </span>
+            </div>
+
+            ${
+              b.notes
+                ? `<p class="mt-2.5 text-xs text-slate-400 bg-slate-900/70 p-2.5 rounded-lg border border-slate-800/60 leading-relaxed">${escapeHtml(b.notes)}</p>`
+                : ''
+            }
+
+            <div class="mt-2.5 pt-2 border-t border-slate-800/60 flex items-center justify-end gap-2">
+              <button onclick="openEditBuyerModal('${b.id}')" class="text-xs text-slate-400 hover:text-cyan-300 px-2 py-1 rounded transition cursor-pointer">✏️ 수정</button>
+              <button onclick="openDeleteModal('${b.id}')" class="text-xs text-slate-400 hover:text-rose-400 px-2 py-1 rounded transition cursor-pointer">🗑️ 삭제</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // 8. 인터랙션 및 필터 제어 함수들
+    function selectZone(zoneId) {
+      state.selectedZone = zoneId;
+      state.selectedCityId = null;
+      renderDashboard();
+    }
+
+    function toggleSelectCity(cityId) {
+      state.selectedCityId = state.selectedCityId === cityId ? null : cityId;
+      renderDashboard();
+    }
+
+    function clearSelectedCity() {
+      state.selectedCityId = null;
+      renderDashboard();
+    }
+
+    function toggleOnlyOpenCities() {
+      state.onlyOpenCities = !state.onlyOpenCities;
+      renderDashboard();
+    }
+
+    function setStageFilter(stage) {
+      state.stageFilter = state.stageFilter === stage && stage !== 'ALL' ? 'ALL' : stage;
+      renderDashboard();
+    }
+
+    function setSimPreset(minutes) {
+      state.isSimulating = true;
+      state.simMinutesKST = minutes;
+      document.getElementById('simRangeSlider').value = minutes;
+      renderDashboard();
+    }
+
+    function exitSimulation() {
+      state.isSimulating = false;
+      renderDashboard();
+    }
+
+    // 9. 모달 제어 및 바이어/도시 추가·수정·삭제
+    function populateCitySelectOptions(selectedId) {
+      const activeDate = getActiveDate();
+      const enriched = getEnrichedCities(activeDate);
+      const selectEl = document.getElementById('bfCityId');
+
+      selectEl.innerHTML = ZONES.map((z) => {
+        const opts = enriched
+          .filter((c) => c.zoneId === z.id)
+          .map((c) => `<option value="${c.id}" ${c.id === selectedId ? 'selected' : ''}>${escapeHtml(c.flag)} ${escapeHtml(c.country)} - ${escapeHtml(c.city)} (현지 ${c.time.timeStr})</option>`)
+          .join('');
+        return `<optgroup label="${z.code} - ${z.name}">${opts}</optgroup>`;
+      }).join('');
+    }
+
+    function openAddBuyerModal(defaultCityId) {
+      const targetCity = defaultCityId || state.selectedCityId || (state.cities[0] && state.cities[0].id);
+      document.getElementById('buyerModalHeading').textContent = '신규 무역도시 바이어 등록';
+      document.getElementById('bfSubmitBtn').textContent = '바이어 저장';
+      document.getElementById('bfEditId').value = '';
+      populateCitySelectOptions(targetCity);
+
+      document.getElementById('bfCompany').value = '';
+      document.getElementById('bfProduct').value = '';
+      document.getElementById('bfContactName').value = '';
+      document.getElementById('bfTitle').value = '';
+      document.getElementById('bfStage').value = '발굴/콜드메일';
+      document.getElementById('bfDealAmount').value = '';
+      document.getElementById('bfChannel').value = 'Email';
+      document.getElementById('bfContactInfo').value = '';
+      document.getElementById('bfNotes').value = '';
+
+      const modal = document.getElementById('buyerModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function openEditBuyerModal(buyerId) {
+      const buyer = state.buyers.find((b) => b.id === buyerId);
+      if (!buyer) return;
+
+      document.getElementById('buyerModalHeading').textContent = '바이어 정보 수정';
+      document.getElementById('bfSubmitBtn').textContent = '수정 완료';
+      document.getElementById('bfEditId').value = buyer.id;
+      populateCitySelectOptions(buyer.cityId);
+
+      document.getElementById('bfCompany').value = buyer.company || '';
+      document.getElementById('bfProduct').value = buyer.product || '';
+      document.getElementById('bfContactName').value = buyer.contactName || '';
+      document.getElementById('bfTitle').value = buyer.title || '';
+      document.getElementById('bfStage').value = buyer.stage || '발굴/콜드메일';
+      document.getElementById('bfDealAmount').value = buyer.dealAmount || '';
+      document.getElementById('bfChannel').value = buyer.channel || 'Email';
+      document.getElementById('bfContactInfo').value = buyer.contactInfo || '';
+      document.getElementById('bfNotes').value = buyer.notes || '';
+
+      const modal = document.getElementById('buyerModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeBuyerModal() {
+      const modal = document.getElementById('buyerModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function openCityModal() {
+      document.getElementById('cfCountry').value = '';
+      document.getElementById('cfCity').value = '';
+      document.getElementById('cfRole').value = '';
+      const modal = document.getElementById('cityModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeCityModal() {
+      const modal = document.getElementById('cityModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function openDeleteModal(buyerId) {
+      const buyer = state.buyers.find((b) => b.id === buyerId);
+      if (!buyer) return;
+      state.deleteTargetId = buyerId;
+      document.getElementById('deleteTargetName').textContent = buyer.company;
+      const modal = document.getElementById('deleteModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeDeleteModal() {
+      state.deleteTargetId = null;
+      const modal = document.getElementById('deleteModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function confirmDeleteBuyer() {
+      if (!state.deleteTargetId) return;
+      state.buyers = state.buyers.filter((b) => b.id !== state.deleteTargetId);
+      saveToStorage();
+      closeDeleteModal();
+      renderDashboard();
+      showToast('바이어 정보가 삭제되었습니다.');
+    }
+
+    // 10. 클립보드 복사 및 엑셀 CSV 다운로드
+    function handleCopyBuyerReport() {
+      const activeDate = getActiveDate();
+      const kstInfo = getTimeDetails(activeDate, 'Asia/Seoul');
+      const enriched = getEnrichedCities(activeDate);
+      const list = getFilteredBuyers(enriched);
+
+      const lines = [
+        `[글로벌 수출 바이어 리스트 요약 - 기준시각 KST ${kstInfo.timeStr}]`,
+        ...list.map((b, i) =>
+          `${i + 1}. [${b.cityObj.country} ${b.cityObj.city} | 현지 ${b.cityObj.time.timeStr}] ${b.company} (${b.contactName || '-'}) - 품목: ${b.product || '-'} / 단계: ${b.stage} / 예상액: $${Number(b.dealAmount || 0).toLocaleString()} / 연락처(${b.channel}): ${b.contactInfo || '-'}`
+        )
+      ];
+
+      const textarea = document.createElement('textarea');
+      textarea.value = lines.join('\n');
+      document.body.appendChild(textarea);
+      textarea.select();
+      try {
+        document.execCommand('copy');
+        showToast('현재 바이어 리스트가 클립보드에 복사되었습니다.');
+      } catch (e) {
+        showToast('클립보드 복사에 실패했습니다.');
+      }
+      document.body.removeChild(textarea);
+    }
+
+    function handleDownloadCSV() {
+      const activeDate = getActiveDate();
+      const kstInfo = getTimeDetails(activeDate, 'Asia/Seoul');
+      const enriched = getEnrichedCities(activeDate);
+      const list = getFilteredBuyers(enriched);
+
+      const headers = ['권역', '국가', '무역도시', '현재현지시각', '기업명', '담당자', '직책', '수출품목', '진행단계', '예상수출액(USD)', '선호채널', '연락처', '협상메모'];
+      const rows = list.map((b) => [
+        b.cityObj.zoneId,
+        b.cityObj.country,
+        b.cityObj.city,
+        b.cityObj.time.timeStr,
+        `"${String(b.company || '').replace(/"/g, '""')}"`,
+        `"${String(b.contactName || '').replace(/"/g, '""')}"`,
+        `"${String(b.title || '').replace(/"/g, '""')}"`,
+        `"${String(b.product || '').replace(/"/g, '""')}"`,
+        b.stage,
+        b.dealAmount || 0,
+        b.channel,
+        `"${String(b.contactInfo || '').replace(/"/g, '""')}"`,
+        `"${String(b.notes || '').replace(/"/g, '""')}"`
+      ]);
+
+      const csvContent = '\uFEFF' + [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', `global_export_buyers_${kstInfo.dateStr.replace(/[^0-9]/g, '')}.csv`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      showToast('CSV 파일 다운로드가 시작되었습니다.');
+    }
+
+    // 11. 초기 이벤트 리스너 바인딩 및 실시간 시계 루프 시작
+    window.addEventListener('DOMContentLoaded', () => {
+      if (window.lucide) window.lucide.createIcons();
+
+      // 슬라이더 조작 시 실시간 시뮬레이션
+      document.getElementById('simRangeSlider').addEventListener('input', (e) => {
+        state.isSimulating = true;
+        state.simMinutesKST = Number(e.target.value);
+        renderDashboard();
+      });
+
+      // 도시 및 바이어 검색 입력 이벤트
+      document.getElementById('citySearchInput').addEventListener('input', (e) => {
+        state.citySearch = e.target.value;
+        renderDashboard();
+      });
+
+      document.getElementById('buyerSearchInput').addEventListener('input', (e) => {
+        state.buyerSearch = e.target.value;
+        renderDashboard();
+      });
+
+      // 바이어 저장 폼 제출
+      document.getElementById('buyerForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const editId = document.getElementById('bfEditId').value;
+        const company = document.getElementById('bfCompany').value.trim();
+        if (!company) return;
+
+        const payload = {
+          cityId: document.getElementById('bfCityId').value,
+          company,
+          product: document.getElementById('bfProduct').value.trim(),
+          contactName: document.getElementById('bfContactName').value.trim(),
+          title: document.getElementById('bfTitle').value.trim(),
+          stage: document.getElementById('bfStage').value,
+          dealAmount: Number(document.getElementById('bfDealAmount').value) || 0,
+          channel: document.getElementById('bfChannel').value,
+          contactInfo: document.getElementById('bfContactInfo').value.trim(),
+          notes: document.getElementById('bfNotes').value.trim()
+        };
+
+        if (editId) {
+          state.buyers = state.buyers.map((b) => (b.id === editId ? { ...b, ...payload } : b));
+          showToast(`'${company}' 바이어 정보가 수정되었습니다.`);
+        } else {
+          state.buyers.unshift({ id: 'buyer_' + Date.now(), ...payload });
+          showToast(`'${company}' 바이어가 등록되었습니다.`);
+        }
+
+        saveToStorage();
+        closeBuyerModal();
+        renderDashboard();
+      });
+
+      // 신규 무역도시 추가 폼 제출
+      document.getElementById('cityForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const country = document.getElementById('cfCountry').value.trim();
+        const city = document.getElementById('cfCity').value.trim();
+        if (!country || !city) return;
+
+        const newCity = {
+          id: 'city_' + Date.now(),
+          zoneId: document.getElementById('cfZoneId').value,
+          flag: document.getElementById('cfFlag').value.trim() || '🌐',
+          country,
+          city,
+          timezone: document.getElementById('cfTimezone').value,
+          role: document.getElementById('cfRole').value.trim() || '신규 추가 무역 거점'
+        };
+
+        state.cities.push(newCity);
+        state.selectedCityId = newCity.id;
+        saveToStorage();
+        closeCityModal();
+        renderDashboard();
+        showToast(`${country} ${city} 거점이 추가되었습니다.`);
+      });
+
+      // 최초 렌더링
+      renderDashboard();
+
+      // 1초마다 마스터 초침 갱신 및 분(Minute) 변경 시 전체 시계 재계산 (깜빡임 방지)
+      setInterval(() => {
+        if (state.isSimulating) return;
+        const now = new Date();
+        const kst = getTimeDetails(now, 'Asia/Seoul');
+        document.getElementById('kstMasterTime').textContent = kst.timeStr;
+        document.getElementById('kstMasterSec').textContent = `:${kst.secStr}`;
+
+        if (kst.minute !== state.lastRenderedMinute) {
+          state.lastRenderedMinute = kst.minute;
+          renderDashboard();
+        }
+      }, 1000);
+    });
+  </script>
+</body>
+</html>
