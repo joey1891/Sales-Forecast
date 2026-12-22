@@ -70,6 +70,15 @@
             .po-print-root .po-sheet h2 { font-size: 26px !important; }
             .po-print-root img { max-width: none; }
         }
+        /* [추가] 공문서(품의서)는 A4 세로로 인쇄 */
+        @page od-portrait { size: A4 portrait; margin: 16mm 15mm 16mm 15mm; }
+        @media print {
+            .od-print-root { position: static !important; inset: auto !important; overflow: visible !important; padding: 0 !important; margin: 0 !important; background: #fff !important; z-index: auto !important; }
+            .od-print-root .od-toolbar { display: none !important; }
+            .od-print-root .od-sheet { page: od-portrait; padding: 0 !important; border: none !important; box-shadow: none !important; width: 100% !important; max-width: 100% !important; font-size: 11.5px !important; }
+            .od-print-root .od-sheet table { width: 100% !important; }
+            .od-print-root td, .od-print-root th { word-break: keep-all; overflow-wrap: anywhere; }
+        }
         /* [추가] 인쇄 전 수정 모드 */
         .print-edit-on [data-print-editable] { outline: 2px dashed #f59e0b; outline-offset: 6px; cursor: text; }
         .print-edit-on [data-print-editable] td:hover, .print-edit-on [data-print-editable] th:hover,
@@ -83,6 +92,353 @@
     <div id="root"></div>
 
     <script type="text/babel">
+        // ===================== [추가] 공문서 생성 (품의서/공문 작성 · 저장 · 인쇄) =====================
+        const OFFICIAL_DOC_STORAGE_KEY = 'hym_official_docs';
+        const OFFICIAL_DOC_TEMPLATES = {
+            new_product: {
+                label: '신제품 등록 품의서', title: '신제품 등록의 건', useTable: true,
+                body1: '귀사의 무궁한 발전을 기원합니다.',
+                body2: '항상 저희 제품을 애용해 주셔서 감사드립니다.',
+                body3: '아래와 같이 신상품을 판매하고자 요청하오니 검토 후 승인하여 주시기 바랍니다.',
+            },
+            purchase: {
+                label: '매입 품의서', title: '매입 요청의 건', useTable: true,
+                body1: '귀사의 무궁한 발전을 기원합니다.',
+                body2: '아래와 같이 매입을 요청하오니 검토 후 승인하여 주시기 바랍니다.',
+                body3: '',
+            },
+            expense: {
+                label: '지출 품의서', title: '지출 요청의 건', useTable: false,
+                body1: '귀사의 무궁한 발전을 기원합니다.',
+                body2: '아래와 같이 지출을 요청하오니 검토 후 승인하여 주시기 바랍니다.',
+                body3: '',
+            },
+            official: {
+                label: '일반 공문', title: '협조 요청의 건', useTable: false,
+                body1: '귀사의 무궁한 발전을 기원합니다.',
+                body2: '아래와 같이 요청하오니 검토 후 협조하여 주시기 바랍니다.',
+                body3: '',
+            },
+        };
+        const odToLocalDate = (d) => { const t = new Date(d); const p = (n) => String(n).padStart(2, '0'); return `${t.getFullYear()}-${p(t.getMonth() + 1)}-${p(t.getDate())}`; };
+        const odFmtDate = (s) => { if (!s) return ''; return s.split('-').join('. '); };
+        const odNumFmt = (v) => { if (v === null || v === undefined || String(v).trim() === '') return ''; const n = Number(String(v).replace(/[^\d.-]/g, '')); return isNaN(n) ? v : n.toLocaleString('ko-KR'); };
+        const odEmptyItem = () => ({ category: '', name: '', qty: '', sellPrice: '', supplyPrice: '', margin: '', barcode: '', note: '' });
+
+        const OfficialDocTab = ({ branding, showLogo, showStamp, setShowLogo, setShowStamp, isAdmin, openBrandingModal }) => {
+            const [docs, setDocs] = useState(() => { try { return JSON.parse(localStorage.getItem(OFFICIAL_DOC_STORAGE_KEY)) || []; } catch { return []; } });
+            const [form, setForm] = useState(() => emptyForm());
+            const [preview, setPreview] = useState(false);
+            const [filterQ, setFilterQ] = useState('');
+            useEffect(() => { try { localStorage.setItem(OFFICIAL_DOC_STORAGE_KEY, JSON.stringify(docs)); } catch (e) { console.warn('공문서 저장 실패', e); } }, [docs]);
+
+            function emptyForm() {
+                const tpl = OFFICIAL_DOC_TEMPLATES.new_product;
+                const y = String(new Date().getFullYear());
+                return {
+                    id: null, tplKey: 'new_product',
+                    company: '', dept: '', manager: '', phone: '',
+                    docDate: odToLocalDate(new Date()), docNo: `제 ${y} - 호`,
+                    receiver: '', reference: '', title: tpl.title,
+                    body1: tpl.body1, body2: tpl.body2, body3: tpl.body3,
+                    closing: '대단히 감사합니다. 끝.', useTable: tpl.useTable,
+                    items: [odEmptyItem()],
+                };
+            }
+            const set = (k, v) => setForm(p => ({ ...p, [k]: v }));
+            const setItem = (i, k, v) => setForm(p => ({ ...p, items: p.items.map((it, idx) => idx === i ? { ...it, [k]: v } : it) }));
+            const addItem = () => setForm(p => ({ ...p, items: [...p.items, odEmptyItem()] }));
+            const removeItem = (i) => setForm(p => ({ ...p, items: p.items.filter((_, idx) => idx !== i) }));
+            const marginOf = (it) => {
+                const s = Number(String(it.sellPrice).replace(/[^\d.]/g, ''));
+                const c = Number(String(it.supplyPrice).replace(/[^\d.]/g, ''));
+                if (!s || !c) return it.margin || '';
+                return Math.round((s - c) / s * 100) + '%';
+            };
+            const bodyLines = [form.body1, form.body2, form.body3].filter(l => l && l.trim() !== '');
+            const nextDocNo = (list) => {
+                const y = String(new Date().getFullYear());
+                const n = list.filter(d => (d.docDate || '').slice(0, 4) === y).length + 1;
+                return `제 ${y} - ${n}호`;
+            };
+
+            const applyTemplate = (k) => {
+                const tpl = OFFICIAL_DOC_TEMPLATES[k];
+                if ((form.title && form.title.trim() !== tpl.title) || form.body1) {
+                    if (!window.confirm('템플릿을 적용하면 제목·본문·명세표 사용 여부가 템플릿 내용으로 바뀝니다. 계속할까요?')) return;
+                }
+                setForm(p => ({ ...p, tplKey: k, title: tpl.title, body1: tpl.body1, body2: tpl.body2, body3: tpl.body3, closing: '대단히 감사합니다. 끝.', useTable: tpl.useTable }));
+            };
+            const handleSave = () => {
+                if (!form.company.trim()) { alert('회사명을 입력해주세요.'); return; }
+                if (!form.title.trim()) { alert('제목을 입력해주세요.'); return; }
+                const rec = { ...form, updatedAt: new Date().toISOString() };
+                if (form.id) {
+                    setDocs(list => list.map(d => d.id === form.id ? rec : d));
+                    alert('공문서가 수정 저장되었습니다.');
+                } else {
+                    rec.id = `od_${Date.now()}`;
+                    if (!rec.docNo.replace(/[\s호-]/g, '').replace(String(new Date().getFullYear()), '').trim()) rec.docNo = nextDocNo(docs);
+                    setDocs(list => [rec, ...list]);
+                    setForm(rec);
+                    alert('공문서가 저장되었습니다.');
+                }
+            };
+            const handleNew = () => {
+                setForm({ ...emptyForm(), docNo: nextDocNo(docs) });
+                setPreview(false);
+            };
+            const handleLoad = (d) => { setForm({ ...d }); setPreview(false); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+            const handleDelete = (d) => {
+                if (!window.confirm(`공문서 "${d.title}" (${d.docNo})를 삭제할까요?\n삭제된 공문서는 복구할 수 없습니다.`)) return;
+                setDocs(list => list.filter(x => x.id !== d.id));
+                if (form.id === d.id) handleNew();
+            };
+
+            const odInp = "border border-slate-300 rounded-lg px-3 py-2 text-sm w-full bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/40 focus:border-emerald-500";
+            const odLabel = (t, req) => <label className="block text-xs font-medium text-slate-500 mb-1">{t}{req && <span className="text-red-500"> *</span>}</label>;
+            const odTh = "border border-slate-600 bg-slate-50 px-1.5 py-1.5 text-center font-semibold whitespace-nowrap";
+            const BR = branding || {};
+            const logoOn = !!BR.logo && showLogo;
+            const stampOn = !!BR.stamp && showStamp;
+
+            const filteredDocs = docs.filter(d => {
+                if (!filterQ.trim()) return true;
+                const q = filterQ.trim().toLowerCase();
+                return [d.title, d.docNo, d.company, d.receiver].join(' ').toLowerCase().includes(q);
+            });
+
+            const odSheet = (
+                <div className="od-sheet bg-white text-slate-900 text-[13px] leading-relaxed border border-slate-300 shadow-sm px-12 py-10 relative" style={{ minHeight: '1080px' }}>
+                    {logoOn && (
+                        <div className="flex justify-center mb-3"><img src={BR.logo} alt="로고" className="object-contain" style={{ height: BR.logoHeight, maxWidth: '60%' }} /></div>
+                    )}
+                    <div className="relative text-center mb-5">
+                        <h2 className="text-[26px] font-extrabold tracking-[0.25em] pl-[0.25em]">{form.company || '회사명'}</h2>
+                        <div className="absolute right-0 top-0 text-right text-[11px] text-slate-700 leading-5">
+                            {form.manager && <div>담당자 : {form.manager}{form.phone ? ` ${form.phone}` : ''}</div>}
+                            <div>{odFmtDate(form.docDate)}</div>
+                        </div>
+                    </div>
+                    <div className="flex justify-between items-start gap-6">
+                        <div className="text-[12px] leading-7 pt-1 min-w-0">
+                            <div><span className="font-semibold">문서번호</span> : {form.docNo}</div>
+                            <div><span className="font-semibold">수신</span> : {form.receiver}</div>
+                            <div><span className="font-semibold">참조</span> : {form.reference}</div>
+                        </div>
+                        <table className="border-collapse shrink-0">
+                            <thead>
+                                <tr>
+                                    <th className="border border-slate-800 bg-slate-100 px-2 py-1 text-[11px] font-semibold w-10">결재</th>
+                                    {['담당', '주임/대리', '과장/팀장', '이사', '대표이사'].map(s => (
+                                        <th key={s} className="border border-slate-800 bg-slate-100 px-2 py-1 text-[11px] font-normal w-14">{s}</th>
+                                    ))}
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td className="border border-slate-800 h-9"></td>
+                                    {[0, 1, 2, 3, 4].map(i => <td key={i} className="border border-slate-800 h-9"></td>)}
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <div className="text-[14px] font-semibold mt-5 mb-4">제목 : {form.title}</div>
+                    <div className="pl-2 space-y-2">
+                        {bodyLines.map((line, i) => <p key={i}>{i + 1}. {line}</p>)}
+                    </div>
+                    {form.useTable && (
+                        <div className="pl-8 pr-2 my-5">
+                            <table className="w-full border-collapse text-[11px]">
+                                <thead>
+                                    <tr>
+                                        {['분류', '제품명', '입수량', '판매가(원)', '납품가(원)', '이익율', '제품 바코드', '비고'].map(h => (
+                                            <th key={h} className={odTh}>{h}</th>
+                                        ))}
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {form.items.filter(it => Object.values(it).some(v => v && String(v).trim() !== '')).map((it, i) => (
+                                        <tr key={i}>
+                                            <td className="border border-slate-600 px-1.5 py-1.5 text-center">{it.category}</td>
+                                            <td className="border border-slate-600 px-1.5 py-1.5">{it.name}</td>
+                                            <td className="border border-slate-600 px-1.5 py-1.5 text-center">{it.qty}</td>
+                                            <td className="border border-slate-600 px-1.5 py-1.5 text-right">{odNumFmt(it.sellPrice)}</td>
+                                            <td className="border border-slate-600 px-1.5 py-1.5 text-right">{odNumFmt(it.supplyPrice)}</td>
+                                            <td className="border border-slate-600 px-1.5 py-1.5 text-center">{marginOf(it)}</td>
+                                            <td className="border border-slate-600 px-1.5 py-1.5 text-center">{it.barcode}</td>
+                                            <td className="border border-slate-600 px-1.5 py-1.5">{it.note}</td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    )}
+                    <p className="pl-2 mt-5">{bodyLines.length + 1}. {form.closing}</p>
+                    <div className="relative text-center mt-20 text-[13px] w-fit mx-auto px-6">
+                        <div className="font-bold">{form.footerCompany || form.company}</div>
+                        {(form.footerDept || form.dept) && <div>{form.footerDept || form.dept}</div>}
+                        {stampOn && (
+                            <img src={BR.stamp} alt="직인" className="absolute object-contain pointer-events-none select-none" contentEditable={false} style={{ width: BR.stampSize, height: BR.stampSize, opacity: BR.stampOpacity, left: '50%', top: '50%', transform: 'translate(-50%,-50%)', mixBlendMode: 'multiply' }} />
+                        )}
+                    </div>
+                </div>
+            );
+
+            const overlay = preview ? ReactDOM.createPortal(
+                <div className="od-print-root fixed inset-0 bg-slate-100 z-[60] overflow-y-auto p-8 print:p-0 print:bg-white">
+                    <div className="max-w-3xl mx-auto print:max-w-none">
+                        <div className="od-toolbar sticky top-0 z-10 bg-white border border-slate-200 rounded-lg shadow-sm p-3 mb-6 flex flex-wrap items-center justify-between gap-3 print:hidden">
+                            <span className="font-bold text-slate-800 flex items-center gap-1.5 text-sm"><Icon name="Stamp" size={16} /> 공문서 미리보기</span>
+                            <div className="flex items-center gap-2">
+                                <label className={`flex items-center gap-1.5 text-sm px-2 ${BR.logo ? 'text-slate-700 cursor-pointer' : 'text-slate-300'}`} title={BR.logo ? '' : '로고·직인 설정에서 로고를 먼저 등록하세요'}><input type="checkbox" disabled={!BR.logo} checked={logoOn} onChange={(e) => setShowLogo(e.target.checked)} className="rounded w-4 h-4" /> 로고</label>
+                                <label className={`flex items-center gap-1.5 text-sm px-2 ${BR.stamp ? 'text-slate-700 cursor-pointer' : 'text-slate-300'}`} title={BR.stamp ? '' : '로고·직인 설정에서 직인을 먼저 등록하세요'}><input type="checkbox" disabled={!BR.stamp} checked={stampOn} onChange={(e) => setShowStamp(e.target.checked)} className="rounded w-4 h-4" /> 직인</label>
+                                {isAdmin && <button type="button" onClick={openBrandingModal} className="flex items-center gap-1.5 px-3 py-2 border border-slate-300 rounded-md text-slate-700 hover:bg-slate-50 text-sm"><Icon name="Stamp" size={16} /> 로고·직인 설정</button>}
+                                <button onClick={() => setPreview(false)} className="px-4 py-2 border border-slate-300 rounded-md text-slate-700 hover:bg-slate-50 text-sm">작성 화면으로</button>
+                                <button onClick={() => { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); window.print(); }} className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 font-medium text-sm"><Icon name="Printer" size={16} /> 인쇄 / PDF 저장</button>
+                            </div>
+                        </div>
+                        {odSheet}
+                    </div>
+                </div>, document.body) : null;
+
+            return (
+                <div className="space-y-6 animate-fade-in">
+                    <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-6">
+                        <div className="flex flex-wrap items-center justify-between gap-4">
+                            <div>
+                                <h3 className="text-lg font-bold text-slate-800 flex items-center gap-2"><Icon name="Stamp" size={20} className="text-emerald-600" /> 공문서 생성</h3>
+                                <p className="text-xs text-slate-500 mt-1">품의서·공문 양식(문서번호 · 수신/참조 · 결재란 · 명세표)을 자동 생성합니다. 인쇄는 A4 세로 기준이며, 저장한 공문서는 이 PC(브라우저)에 보관됩니다.</p>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-2">
+                                <button onClick={handleNew} className="px-4 py-2 border border-slate-300 rounded-lg text-slate-700 hover:bg-slate-50 text-sm font-medium">새로 작성</button>
+                                <button onClick={handleSave} className="px-4 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 text-sm font-medium flex items-center gap-1.5"><Icon name="Save" size={16} /> 저장</button>
+                                <button onClick={() => setPreview(true)} className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm font-medium flex items-center gap-1.5"><Icon name="Printer" size={16} /> 미리보기 / 인쇄</button>
+                            </div>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2 mt-4 pt-4 border-t border-slate-100">
+                            <span className="text-xs font-medium text-slate-500 mr-1">템플릿:</span>
+                            {Object.entries(OFFICIAL_DOC_TEMPLATES).map(([k, tpl]) => (
+                                <button key={k} onClick={() => applyTemplate(k)} className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-colors ${form.tplKey === k ? 'bg-emerald-50 border-emerald-400 text-emerald-700' : 'bg-white border-slate-300 text-slate-600 hover:bg-slate-50'}`}>{tpl.label}</button>
+                            ))}
+                        </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                        <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-4">
+                            <h4 className="font-semibold text-slate-800 text-sm">기본 정보</h4>
+                            <div className="grid grid-cols-2 gap-3">
+                                <div>{odLabel('회사명', true)}<input className={odInp} value={form.company} onChange={e => set('company', e.target.value)} placeholder="예: (주)힘" /></div>
+                                <div>{odLabel('부서명')}<input className={odInp} value={form.dept} onChange={e => set('dept', e.target.value)} placeholder="예: 건과영업부문 경원지사" /></div>
+                                <div>{odLabel('담당자')}<input className={odInp} value={form.manager} onChange={e => set('manager', e.target.value)} placeholder="예: 홍길동" /></div>
+                                <div>{odLabel('연락처')}<input className={odInp} value={form.phone} onChange={e => set('phone', e.target.value)} placeholder="예: 010-1234-5678" /></div>
+                                <div>{odLabel('문서번호')}<input className={odInp} value={form.docNo} onChange={e => set('docNo', e.target.value)} placeholder="예: 제 2026 - 20호" /></div>
+                                <div>{odLabel('작성일')}<input type="date" className={odInp} value={form.docDate} onChange={e => set('docDate', e.target.value)} /></div>
+                                <div>{odLabel('수신')}<input className={odInp} value={form.receiver} onChange={e => set('receiver', e.target.value)} placeholder="수신처를 입력하세요" /></div>
+                                <div>{odLabel('참조')}<input className={odInp} value={form.reference} onChange={e => set('reference', e.target.value)} placeholder="참조처를 입력하세요" /></div>
+                            </div>
+                            <div>{odLabel('제목', true)}<input className={odInp} value={form.title} onChange={e => set('title', e.target.value)} placeholder="예: 신제품 등록의 건" /></div>
+                            <label className="flex items-center gap-2 text-sm text-slate-700 pt-1">
+                                <input type="checkbox" checked={form.useTable} onChange={e => set('useTable', e.target.checked)} className="rounded w-4 h-4" />
+                                품목 명세표 포함 (분류 · 제품명 · 입수량 · 판매가 · 납품가 · 이익율 · 바코드)
+                            </label>
+                        </div>
+
+                        <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-4">
+                            <h4 className="font-semibold text-slate-800 text-sm">본문 및 하단 명의</h4>
+                            <div className="space-y-3">
+                                <div>{odLabel('본문 1')}<input className={odInp} value={form.body1} onChange={e => set('body1', e.target.value)} /></div>
+                                <div>{odLabel('본문 2')}<input className={odInp} value={form.body2} onChange={e => set('body2', e.target.value)} /></div>
+                                <div>{odLabel('본문 3')}<input className={odInp} value={form.body3} onChange={e => set('body3', e.target.value)} placeholder="선택사항" /></div>
+                                <div>{odLabel('맺음말 (본문 다음 번호로 자동 표시)')}<input className={odInp} value={form.closing} onChange={e => set('closing', e.target.value)} /></div>
+                                <div className="grid grid-cols-2 gap-3">
+                                    <div>{odLabel('명의 · 회사명 (비우면 상단 회사명 사용)')}<input className={odInp} value={form.footerCompany || ''} onChange={e => set('footerCompany', e.target.value)} placeholder="상단 회사명과 같으면 비워두세요" /></div>
+                                    <div>{odLabel('명의 · 부서명')}<input className={odInp} value={form.footerDept || ''} onChange={e => set('footerDept', e.target.value)} placeholder="상단 부서명과 같으면 비워두세요" /></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    {form.useTable && (
+                        <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-6">
+                            <div className="flex items-center justify-between mb-3">
+                                <h4 className="font-semibold text-slate-800 text-sm">품목 명세표 <span className="text-xs font-normal text-slate-500">이익율은 판매가·납품가 입력 시 자동 계산됩니다.</span></h4>
+                                <button onClick={addItem} className="flex items-center gap-1.5 px-3 py-1.5 border border-slate-300 rounded-lg text-slate-700 hover:bg-slate-50 text-xs font-medium"><Icon name="Plus" size={14} /> 행 추가</button>
+                            </div>
+                            <div className="overflow-x-auto">
+                                <table className="w-full text-xs">
+                                    <thead>
+                                        <tr className="text-slate-500">
+                                            {['분류', '제품명', '입수량', '판매가(원)', '납품가(원)', '이익율(자동)', '제품 바코드', '비고', ''].map((h, i) => <th key={i} className="px-1 pb-2 font-medium text-left whitespace-nowrap">{h}</th>)}
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {form.items.map((it, i) => (
+                                            <tr key={i}>
+                                                <td className="py-0.5 pr-1"><input className="border border-slate-200 rounded px-2 py-1.5 w-20 text-xs" value={it.category} onChange={e => setItem(i, 'category', e.target.value)} placeholder="캔디" /></td>
+                                                <td className="py-0.5 pr-1"><input className="border border-slate-200 rounded px-2 py-1.5 w-52 text-xs" value={it.name} onChange={e => setItem(i, 'name', e.target.value)} placeholder="제품명 30g" /></td>
+                                                <td className="py-0.5 pr-1"><input className="border border-slate-200 rounded px-2 py-1.5 w-16 text-xs" value={it.qty} onChange={e => setItem(i, 'qty', e.target.value)} placeholder="24봉" /></td>
+                                                <td className="py-0.5 pr-1"><input className="border border-slate-200 rounded px-2 py-1.5 w-20 text-xs text-right" value={it.sellPrice} onChange={e => setItem(i, 'sellPrice', e.target.value)} placeholder="1,200" /></td>
+                                                <td className="py-0.5 pr-1"><input className="border border-slate-200 rounded px-2 py-1.5 w-20 text-xs text-right" value={it.supplyPrice} onChange={e => setItem(i, 'supplyPrice', e.target.value)} placeholder="600" /></td>
+                                                <td className="py-0.5 pr-1"><div className="px-2 py-1.5 w-16 text-xs text-center bg-slate-50 rounded border border-slate-100 text-slate-600">{marginOf(it) || '-'}</div></td>
+                                                <td className="py-0.5 pr-1"><input className="border border-slate-200 rounded px-2 py-1.5 w-32 text-xs" value={it.barcode} onChange={e => setItem(i, 'barcode', e.target.value)} placeholder="8801234-567890" /></td>
+                                                <td className="py-0.5 pr-1"><input className="border border-slate-200 rounded px-2 py-1.5 w-24 text-xs" value={it.note} onChange={e => setItem(i, 'note', e.target.value)} /></td>
+                                                <td className="py-0.5"><button onClick={() => removeItem(i)} className="p-1.5 text-red-500 hover:bg-red-50 rounded" title="행 삭제"><Icon name="Trash2" size={14} /></button></td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    )}
+
+                    <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-6">
+                        <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+                            <h4 className="font-semibold text-slate-800 text-sm flex items-center gap-2"><Icon name="FolderOpen" size={16} className="text-slate-400" /> 저장된 공문서 ({docs.length}건)</h4>
+                            <div className="relative">
+                                <Icon name="Search" size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                                <input value={filterQ} onChange={e => setFilterQ(e.target.value)} placeholder="제목 · 문서번호 검색" className="pl-8 pr-3 py-1.5 border border-slate-300 rounded-lg text-xs w-52 focus:outline-none focus:ring-2 focus:ring-emerald-500/40" />
+                            </div>
+                        </div>
+                        {filteredDocs.length === 0 ? (
+                            <p className="text-xs text-slate-400 py-6 text-center">저장된 공문서가 없습니다. 작성 후 [저장]을 누르면 이곳에 목록이 쌓입니다.</p>
+                        ) : (
+                            <div className="overflow-x-auto">
+                                <table className="w-full text-xs">
+                                    <thead>
+                                        <tr className="text-slate-500 border-b border-slate-200">
+                                            <th className="text-left py-2 pr-3 font-medium whitespace-nowrap">문서번호</th>
+                                            <th className="text-left py-2 pr-3 font-medium whitespace-nowrap">제목</th>
+                                            <th className="text-left py-2 pr-3 font-medium whitespace-nowrap">회사명</th>
+                                            <th className="text-left py-2 pr-3 font-medium whitespace-nowrap">수신</th>
+                                            <th className="text-left py-2 pr-3 font-medium whitespace-nowrap">작성일</th>
+                                            <th className="text-right py-2 font-medium whitespace-nowrap">관리</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {filteredDocs.map(d => (
+                                            <tr key={d.id} className="border-b border-slate-100 hover:bg-slate-50">
+                                                <td className="py-2.5 pr-3 text-slate-600 whitespace-nowrap">{d.docNo}</td>
+                                                <td className="py-2.5 pr-3 font-medium text-slate-800">{d.title}</td>
+                                                <td className="py-2.5 pr-3 text-slate-600 whitespace-nowrap">{d.company}</td>
+                                                <td className="py-2.5 pr-3 text-slate-600 whitespace-nowrap">{d.receiver}</td>
+                                                <td className="py-2.5 pr-3 text-slate-600 whitespace-nowrap">{odFmtDate(d.docDate)}</td>
+                                                <td className="py-2.5 text-right whitespace-nowrap">
+                                                    <button onClick={() => handleLoad(d)} className="px-2.5 py-1 border border-slate-300 rounded text-slate-700 hover:bg-white text-[11px] mr-1">불러오기</button>
+                                                    <button onClick={() => handleDelete(d)} className="px-2.5 py-1 border border-red-200 text-red-600 rounded hover:bg-red-50 text-[11px]">삭제</button>
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        )}
+                    </div>
+                    {overlay}
+                </div>
+            );
+        };
+
         const Icon = ({ name, size = 24, className = "" }) => {
             const svgRef = React.useRef(null);
             React.useEffect(() => {
@@ -3392,6 +3748,7 @@
 
                         <SidebarItem icon={<Icon name="FileText" size={20} />} label="견적서 산출" isActive={activeTab === 'quotations'} onClick={() => setActiveTab('quotations')} isOpen={isSidebarOpen} />
                         <SidebarItem icon={<Icon name="FileSpreadsheet" size={20} />} label="거래명세서 관리" isActive={activeTab === 'transactions'} onClick={() => setActiveTab('transactions')} isOpen={isSidebarOpen} />
+                        <SidebarItem icon={<Icon name="Stamp" size={20} />} label="공문서 생성" isActive={activeTab === 'official_docs'} onClick={() => setActiveTab('official_docs')} isOpen={isSidebarOpen} />
                         <SidebarItem icon={<Icon name="ClipboardList" size={20} />} label="발주서 관리" isActive={activeTab === 'purchase_orders'} onClick={() => setActiveTab('purchase_orders')} isOpen={isSidebarOpen} />
                         <SidebarItem icon={<Icon name="CreditCard" size={20} />} label="채권(수금) 현황" isActive={activeTab === 'receivables'} onClick={() => setActiveTab('receivables')} isOpen={isSidebarOpen} />
                         <SidebarItem icon={<Icon name="Banknote" size={20} />} label="채무(지급) 현황" isActive={activeTab === 'payables'} onClick={() => setActiveTab('payables')} isOpen={isSidebarOpen} />
@@ -3427,6 +3784,7 @@
                                 {activeTab === 'quotations' && '견적서 산출'}
                                 {activeTab === 'transactions' && '거래명세서 작성 및 관리'}
                                 {activeTab === 'purchase_orders' && '발주서 작성 및 관리 (매입처)'}
+                                {activeTab === 'official_docs' && '공문서 작성 및 인쇄 (품의서/공문)'}
                                 {activeTab === 'receivables' && '미수금/채권 통합 현황'}
                                 {activeTab === 'payables' && '미지급금/채무 통합 현황'}
                                 {activeTab === 'calendar' && '일정 및 캘린더'}
@@ -4766,6 +5124,9 @@
                     })()}
 
                     {/* FIXED: 미수금/채권 통합 현황 (단건 처리 및 합계 불일치 해결) */}
+                    {/* ===================== [추가] 공문서 생성 (품의서·공문 작성 / 저장 / 인쇄) ===================== */}
+                    {activeTab === 'official_docs' && <OfficialDocTab branding={poBranding} showLogo={poShowLogo} showStamp={poShowStamp} setShowLogo={setPoShowLogo} setShowStamp={setPoShowStamp} isAdmin={isAdmin} openBrandingModal={openBrandingModal} />}
+
                     {/* ===================== [추가] 발주서 관리 (매입처 대상 발주서 작성 / 조회 / 인쇄) ===================== */}
                     {activeTab === 'purchase_orders' && (() => {
                         const accName = (p) => (accounts.find(a => String(a.id) === String(p.account_id))?.name) || p.supplier?.name || '(매입처 미지정)';
