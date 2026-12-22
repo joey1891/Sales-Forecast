@@ -220,28 +220,10 @@
                             <div>{odFmtDate(form.docDate)}</div>
                         </div>
                     </div>
-                    <div className="flex justify-between items-start gap-6">
-                        <div className="text-[12px] leading-7 pt-1 min-w-0">
-                            <div><span className="font-semibold">문서번호</span> : {form.docNo}</div>
-                            <div><span className="font-semibold">수신</span> : {form.receiver}</div>
-                            <div><span className="font-semibold">참조</span> : {form.reference}</div>
-                        </div>
-                        <table className="border-collapse shrink-0">
-                            <thead>
-                                <tr>
-                                    <th className="border border-slate-800 bg-slate-100 px-2 py-1 text-[11px] font-semibold w-10">결재</th>
-                                    {['담당', '주임/대리', '과장/팀장', '이사', '대표이사'].map(s => (
-                                        <th key={s} className="border border-slate-800 bg-slate-100 px-2 py-1 text-[11px] font-normal w-14">{s}</th>
-                                    ))}
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <tr>
-                                    <td className="border border-slate-800 h-9"></td>
-                                    {[0, 1, 2, 3, 4].map(i => <td key={i} className="border border-slate-800 h-9"></td>)}
-                                </tr>
-                            </tbody>
-                        </table>
+                    <div className="text-[12px] leading-7 mb-1">
+                        <div><span className="font-semibold">문서번호</span> : {form.docNo}</div>
+                        <div><span className="font-semibold">수신</span> : {form.receiver}</div>
+                        <div><span className="font-semibold">참조</span> : {form.reference}</div>
                     </div>
                     <div className="text-[14px] font-semibold mt-5 mb-4">제목 : {form.title}</div>
                     <div className="pl-2 space-y-2">
