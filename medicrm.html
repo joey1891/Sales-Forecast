@@ -70,14 +70,19 @@
             .po-print-root .po-sheet h2 { font-size: 26px !important; }
             .po-print-root img { max-width: none; }
         }
-        /* [추가] 공문서(품의서)는 A4 세로로 인쇄 */
-        @page od-portrait { size: A4 portrait; margin: 16mm 15mm 16mm 15mm; }
+        /* [추가] 공문서(품의서)는 A4 세로로 인쇄 — 빈 페이지 없이 1장만 출력 */
+        @page od-portrait { size: A4 portrait; margin: 10mm 12mm 10mm 12mm; }
         @media print {
-            .od-print-root { position: static !important; inset: auto !important; overflow: visible !important; padding: 0 !important; margin: 0 !important; background: #fff !important; z-index: auto !important; }
-            .od-print-root .od-toolbar { display: none !important; }
-            .od-print-root .od-sheet { page: od-portrait; padding: 0 !important; border: none !important; box-shadow: none !important; width: 100% !important; max-width: 100% !important; min-height: 0 !important; height: auto !important; font-size: 11.5px !important; }
+            html, body { margin: 0 !important; padding: 0 !important; }
+            body:has(.od-print-root) { height: auto !important; min-height: 0 !important; overflow: visible !important; display: block !important; }
             body:has(.od-print-root) #root { display: none !important; }
-            .od-print-root .od-sheet table { width: 100% !important; }
+            .od-print-root { position: static !important; inset: auto !important; width: auto !important; height: auto !important; max-height: none !important; overflow: visible !important; padding: 0 !important; margin: 0 !important; background: #fff !important; z-index: auto !important; display: block !important; }
+            .od-print-root > div { width: 100% !important; max-width: none !important; margin: 0 !important; padding: 0 !important; }
+            .od-print-root .od-toolbar { display: none !important; }
+            .od-print-root .od-sheet { page: od-portrait; padding: 0 !important; margin: 0 !important; border: none !important; box-shadow: none !important; border-radius: 0 !important; width: 100% !important; max-width: 100% !important; min-height: 0 !important; height: auto !important; max-height: none !important; overflow: visible !important; font-size: 11.5px !important; page-break-after: avoid; break-after: avoid-page; }
+            .od-print-root .od-sheet * { box-shadow: none !important; }
+            .od-print-root .od-sheet table { width: 100% !important; page-break-inside: avoid; break-inside: avoid; }
+            .od-print-root .od-sheet tr, .od-print-root .od-sheet img { page-break-inside: avoid; break-inside: avoid; }
             .od-print-root td, .od-print-root th { word-break: keep-all; overflow-wrap: anywhere; }
         }
         /* [추가] 인쇄 전 수정 모드 */
@@ -7364,6 +7369,7 @@
 <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"4edd5f8ec12a48cfa682ab8261b80a79","spa":2}' crossorigin="anonymous"></script>
 </body>
 </html>
+
 
 
 
